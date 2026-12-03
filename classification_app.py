@@ -191,8 +191,11 @@ if page == 'EDA':
     corr=view[NUMERIC].corr(); corr.index=[label(f) for f in NUMERIC];corr.columns=corr.index
     # Short code labels avoid unreadably long heatmap axes; readable legend is below.
     sns.heatmap(view[NUMERIC].corr(),annot=True,fmt='.2f',cmap='vlag',center=0,ax=ax,annot_kws={'fontsize':11})
+    ax.tick_params(axis='x', labelsize=11)  # Bottom column labels
+    ax.tick_params(axis='y', labelsize=11)  # Left row labels
     chart(fig,True)
-    st.write(' · '.join(f'**{f}**: {label(f)}' for f in NUMERIC))
+    for f in NUMERIC:
+        st.write(f'**{f}**: {label(f)}')
     with st.expander(t('See example records and a summary of measurements','View sample records and summary statistics')):
         st.dataframe(view[FEATURES+['Disease status']].head(20),use_container_width=True)
         st.dataframe(view[FEATURES].describe().T,use_container_width=True)
