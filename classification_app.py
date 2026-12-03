@@ -165,6 +165,7 @@ if page == 'EDA':
     counts = view.target.value_counts().reindex([0,1],fill_value=0)
     fig, ax = plt.subplots(figsize=(8,4))
     bars = ax.bar(['Absent','Present'],counts,color=BLUE,width=.55)
+    ax.grid(false)
     ax.bar_label(bars,padding=4,color=TEXT,fontsize=14)
     ax.set_ylabel('Number of records'); ax.set_xlabel('Recorded disease status')
     ax.set_ylim(0,counts.max()*1.2); chart(fig,True)
@@ -182,7 +183,7 @@ if page == 'EDA':
     else:
         counts = pd.crosstab(view[feat].map(OPTIONS[feat]),view['Disease status']).reindex(columns=['Absent','Present'],fill_value=0)
         counts.plot.bar(ax=ax,color=[BLUE,ORANGE],rot=20)
-    ax.set_xlabel(label(feat)); ax.set_ylabel('Number of records'); fig.tight_layout(); chart(fig,True)
+    ax.grid(false); ax.set_xlabel(label(feat)); ax.set_ylabel('Number of records'); fig.tight_layout(); chart(fig,True)
     st.subheader(t('Which measurements tend to vary together?','Numeric feature correlations'))
     st.write(t('These colours show which measurements tend to change together. They do not show that one causes another.',
                'Pearson correlations are descriptive associations, not causal evidence.'))
