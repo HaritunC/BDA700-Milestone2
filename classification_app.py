@@ -262,8 +262,8 @@ elif page == 'Model & Evaluation':
     st.subheader(t('2 · Final check on records kept aside','2 · Held-out test evaluation'))
     st.write(t(f"The model learned from {evidence['train_rows']} records and was checked on {evidence['test_rows']} separate records. We focus on finding disease-present cases. The final check did not choose the model.",
        f"{evidence['train_rows']} training records · {evidence['test_rows']} test records · positive class = disease present. The test set did not select the model."))
-    metric_names={'accuracy':'Overall correct predictions','precision':'Of those predicted to have disease, how many did?','recall':'Of those with disease, how many were detected?','f1 score':'Detection and prediction quality','roc_auc':'Ranking score (ROC-AUC)'}
-    for keys in [['accuracy', 'precision', 'recall'], ['f1 score', 'roc_auc']]:
+    metric_names={'accuracy':'Overall correct predictions','precision':'Of those predicted to have disease, how many did?','recall':'Of those with disease, how many were detected?','f1':'Detection and prediction quality','roc_auc':'Ranking score (ROC-AUC)'}
+    for keys in [['accuracy', 'precision', 'recall'], ['f1', 'roc_auc']]:
         for col, key in zip(st.columns(len(keys)), keys):
             value = evidence['metrics'][key]
 
@@ -274,7 +274,7 @@ elif page == 'Model & Evaluation':
             )
 
             col.metric(
-                metric_names[key] if plain else key.replace('_', ' ').upper(),
+                metric_names[key] if plain else 'F1 SCORE' if key == 'f1' else key.replace('_', ' ').upper(),
                 formatted_value
             )
     st.write(t('Recall is the share of disease-present records detected. Precision is the share of positive predictions that matched recorded disease. F1 combines precision and recall into one score.',
