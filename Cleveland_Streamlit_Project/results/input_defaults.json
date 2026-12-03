@@ -1,0 +1,15 @@
+{
+  "age": 56.0,
+  "trestbps": 130.0,
+  "chol": 244.5,
+  "thalach": 153.5,
+  "oldpeak": 0.8,
+  "ca": 0.0,
+  "sex": 1,
+  "cp": 4,
+  "fbs": 0,
+  "restecg": 0,
+  "exang": 0,
+  "slope": 1,
+  "thal": 3
+}
