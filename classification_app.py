@@ -158,7 +158,7 @@ if page == 'EDA':
                              'Held-out test set':'Records kept aside for the final check'}[v] if plain else v)
     view = df if partition=='Full cohort' else df[df.partition == ('train' if partition=='Training set' else 'test')]
     # Both outcomes always remain visible; no disease-status selector.
-        cols = st.columns(3)
+    cols = st.columns(3)
 
     cols[0].metric(
         t('Records shown', 'Selected records'),
