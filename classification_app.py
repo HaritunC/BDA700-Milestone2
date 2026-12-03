@@ -105,7 +105,7 @@ st.markdown('<div class="notice">' + t(
  'A learning tool for exploring recorded heart disease. It cannot diagnose someone or predict their future health.',
  'Educational exploration of recorded disease presence. Predictions are not a clinical diagnosis or future-risk estimate.') + '</div>', unsafe_allow_html=True)
 st.sidebar.markdown('**' + t('Model used','Selected model') + '**')
-st.sidebar.write(evidence['selected_model'])
+st.sidebar.write(f"✅ {evidence['selected_model']}")
 st.sidebar.write(t('303 records from Cleveland · 13 measurements per record',
                     'Original UCI Cleveland cohort · 303 records · 13 predictors'))
 st.sidebar.markdown('[Dataset source](https://archive.ics.uci.edu/dataset/45/heart+disease)')
@@ -158,9 +158,20 @@ if page == 'EDA':
                              'Held-out test set':'Records kept aside for the final check'}[v] if plain else v)
     view = df if partition=='Full cohort' else df[df.partition == ('train' if partition=='Training set' else 'test')]
     # Both outcomes always remain visible; no disease-status selector.
-    cols = st.columns(3)
-    cols[0].metric(t('Records shown','Selected records'),len(view))
-    cols[1].metric(t('Recorded disease present','Disease prevalence'),f'{view.target.mean():.1%}')
+        cols = st.columns(3)
+
+    cols[0].metric(
+        t('Records shown', 'Selected records'),
+        len(view)
+    )
+    cols[1].metric(
+        t('Records with disease present', 'Positive-class records'),
+        int(view['target'].eq(1).sum())
+    )
+    cols[2].metric(
+        t('Recorded disease present (%)', 'Disease prevalence'),
+        f"{view['target'].mean():.1%}"
+    )
     st.subheader(t('Records with and without disease','Class distribution'))
     counts = view.target.value_counts().reindex([0,1],fill_value=0)
     fig, ax = plt.subplots(figsize=(8,4))
