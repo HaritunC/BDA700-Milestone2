@@ -33,6 +33,13 @@ st.markdown('''<style>
 [data-testid="stCaptionContainer"] p {font-size:1rem;color:#D6DDE6;}
 .notice {background:#252A32;border:1px solid #46505E;border-left:4px solid #6EA8E0;
  padding:16px 20px;border-radius:8px;font-size:1.06rem;line-height:1.6;margin:12px 0 24px;}
+ /* Larger headings above numeric inputs and dropdowns */
+[data-testid="stNumberInput"] [data-testid="stWidgetLabel"] p,
+[data-testid="stSelectbox"] [data-testid="stWidgetLabel"] p {
+    font-size: 19px !important;
+    font-weight: 600 !important;
+    line-height: 1.4 !important;
+}
 </style>''', unsafe_allow_html=True)
 sns.set_theme(style='darkgrid', palette=[BLUE, ORANGE])
 plt.rcParams.update({'figure.facecolor':BG, 'axes.facecolor':BG, 'savefig.facecolor':BG,
@@ -335,15 +342,39 @@ elif page == 'Live Prediction':
                   key='input_'+feature,format_func=lambda v,f=feature:'Unknown' if v=='Unknown' else OPTIONS[f][v])
                 inputs[feature]=np.nan if value=='Unknown' else value
             else:
-                unknown=st.checkbox('Unknown: '+label(feature),key='unknown_'+feature,
-                                    on_change=toggle_unknown,args=(feature,))
-                k='input_'+feature
+                unknown_key = 'unknown_' + feature
+                unknown = st.session_state.get(unknown_key, False)
+                k = 'input_' + feature
+
                 if k not in st.session_state:
-                    st.session_state[k]=float(defaults[feature]) if feature=='oldpeak' else float(round(defaults[feature]))
-                value=st.number_input(label(feature),min_value=float(df[feature].min()),max_value=float(df[feature].max()),
-                    value=None,key=k,step=.1 if feature=='oldpeak' else 1.0,format='%.1f' if feature=='oldpeak' else '%.0f',
-                    disabled=unknown,placeholder='')
-                inputs[feature]=np.nan if unknown or value is None else value
+                    st.session_state[k] = (
+                        float(defaults[feature])
+                        if feature == 'oldpeak'
+                        else float(round(defaults[feature]))
+                    )
+
+                value = st.number_input(
+                    label(feature),
+                    min_value=float(df[feature].min()),
+                    max_value=float(df[feature].max()),
+                    value=None,
+                    key=k,
+                    step=.1 if feature == 'oldpeak' else 1.0,
+                    format='%.1f' if feature == 'oldpeak' else '%.0f',
+                    disabled=unknown,
+                    placeholder=''
+                )
+
+                st.checkbox(
+                    'Measurement unavailable',
+                    key=unknown_key,
+                    on_change=toggle_unknown,
+                    args=(feature,)
+                )
+
+                inputs[feature] = (
+                    np.nan if unknown or value is None else value
+                )
     row=pd.DataFrame([inputs],columns=FEATURES)
     signature=row.to_json()
     # Do not show an old explanation for a newly edited profile.
