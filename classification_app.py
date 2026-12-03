@@ -277,8 +277,6 @@ elif page == 'Model & Evaluation':
                 metric_names[key] if plain else 'F1 SCORE' if key == 'f1' else key.replace('_', ' ').upper(),
                 formatted_value
             )
-    st.write(t('Recall is the share of disease-present records detected. Precision is the share of positive predictions that matched recorded disease. F1 combines precision and recall into one score.',
-               'Recall = TP/(TP+FN); precision = TP/(TP+FP); F1 is their harmonic mean. Accuracy is the overall fraction correctly classified.'))
     left,right=st.columns(2)
     with left:
         # Evidence is stored [absent,present]; reverse BOTH axes for TP top-left.
@@ -296,7 +294,7 @@ elif page == 'Model & Evaluation':
         ax.set(xlabel=t('False alarms (rate)','False positive rate'),ylabel=t('Disease cases detected (rate)','True positive rate'),title='ROC curve')
         chart(fig)
     tn,fp=evidence['confusion_matrix'][0];fn,tp=evidence['confusion_matrix'][1]
-    st.write(f'**TP: {tp}** correctly identified disease-present records · **FN: {fn}** missed disease-present records · **FP: {fp}** false alarms · **TN: {tn}** correctly identified disease-absent records.')
+    st.write(f'**True Positives: {tp}** correctly identified disease-present records \n **False Negatives: {fn}** missed disease-present records \n **False Positives: {fp}** false alarms \n **True Negatives: {tn}** correctly identified disease-absent records.')
     st.write(t('The model uses its standard decision cutoff, approximately 50%. We did not change this cutoff after seeing the test results.',
                'The decision rule is the saved classifier’s default (approximately a 0.5 disease-probability threshold). No threshold was tuned on test data.'))
 
