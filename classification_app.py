@@ -294,9 +294,9 @@ elif page == 'Model & Evaluation':
         ax.set(xlabel=t('False alarms (rate)','False positive rate'),ylabel=t('Disease cases detected (rate)','True positive rate'),title='ROC curve')
         chart(fig)
     tn,fp=evidence['confusion_matrix'][0];fn,tp=evidence['confusion_matrix'][1]
-    st.write(f'**True Positives: {tp}** correctly identified disease-present records \n **False Negatives: {fn}** missed disease-present records \n **False Positives: {fp}** false alarms \n **True Negatives: {tn}** correctly identified disease-absent records.')
-    st.write(t('The model uses its standard decision cutoff, approximately 50%. We did not change this cutoff after seeing the test results.',
-               'The decision rule is the saved classifier’s default (approximately a 0.5 disease-probability threshold). No threshold was tuned on test data.'))
+    st.write(f'**True Positives: {tp}** correctly identified disease-present records \n\n **False Negatives: {fn}** missed disease-present records \n\n **False Positives: {fp}** false alarms \n\n **True Negatives: {tn}** correctly identified disease-absent records.')
+    st.write(t('The model predicts “disease present” when its estimated probability is above 50%, and “disease absent” when it is below 50%. We kept this rule unchanged when evaluating the model on the test records.',
+               'The decision rule is the saved classifiers default (approximately a 0.5 disease-probability threshold). No threshold was tuned on test data.'))
 
 elif page == 'Live Prediction':
     st.header(t('Try a prediction','Live prediction'))
