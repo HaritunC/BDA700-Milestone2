@@ -1,0 +1,80 @@
+"""SHAP helpers shared by the teaching notebook and Streamlit.
+We explain transformed model inputs, then SUM category contributions back to
+13 original features. Additivity is checked before any explanation is displayed.
+The background contains training records only. Independence-based masking does
+not model feature correlations and is not a causal interpretation.
+"""
+from pathlib import Path
+import hashlib
+import json
+import numpy as np
+import pandas as pd
+import shap
+import joblib
+from feature_schema import FEATURES, NUMERIC, CATEGORICAL
+
+
+def make_explainer(model, background):
+    classifier = model.named_steps['classifier']
+    if hasattr(classifier, 'coef_'):
+        # Keep ALL supplied background rows rather than SHAP's default 100-row sample.
+        masker = shap.maskers.Independent(background, max_samples=len(background))
+        return shap.LinearExplainer(classifier, masker), 'log-odds'
+    # Optional support if a future training run selects the Random Forest.
+    return shap.TreeExplainer(classifier, data=background,
+        feature_perturbation='interventional', model_output='probability'), 'probability'
+
+
+def feature_groups(model):
+    """Map transformed columns back to original features using fitted encoder widths."""
+    groups = list(NUMERIC)
+    encoder = model.named_steps['preprocess'].named_transformers_['categorical'].named_steps['encoder']
+    for name, categories in zip(CATEGORICAL, encoder.categories_):
+        groups.extend([name] * len(categories))
+    return groups
+
+
+def explain_rows(model, explainer, units, rows):
+    transformed = model.named_steps['preprocess'].transform(rows[FEATURES])
+    result = explainer(transformed)
+    values = np.asarray(result.values)
+    bases = np.asarray(result.base_values)
+    if values.ndim == 3:
+        positive = list(model.classes_).index(1)
+        values = values[:, :, positive]
+        bases = bases[:, positive]
+    bases = np.broadcast_to(bases, (len(rows),)).copy()
+    groups = feature_groups(model)
+    grouped = np.column_stack([values[:, np.array(groups) == f].sum(axis=1) for f in FEATURES])
+    predicted = (model.decision_function(rows[FEATURES]) if units == 'log-odds'
+                 else model.predict_proba(rows[FEATURES])[:, list(model.classes_).index(1)])
+    # SHAP sums must reconstruct the model output in the documented units.
+    np.testing.assert_allclose(bases + grouped.sum(axis=1), predicted, atol=1e-6)
+    return grouped, bases
+
+
+def export_explanations(root):
+    """Create global evidence without fitting/replacing the already evaluated model."""
+    root = Path(root)
+    model_path = root / 'classification_model.joblib'
+    model = joblib.load(model_path)
+    df = pd.read_csv(root / 'data/cleveland.csv')
+    training = df.loc[df.partition == 'train', FEATURES]
+    test = df.loc[df.partition == 'test', FEATURES]
+    background = model.named_steps['preprocess'].transform(training)
+    explainer, units = make_explainer(model, background)
+    values, bases = explain_rows(model, explainer, units, test)
+    np.savez_compressed(root / 'results/shap_background.npz', data=background)
+    table = pd.DataFrame(values, columns=FEATURES)
+    table.insert(0, 'row_index', test.index)
+    table.to_csv(root / 'results/shap_values.csv', index=False)
+    pd.DataFrame({'feature':FEATURES, 'mean_absolute_shap':np.abs(values).mean(axis=0)}).sort_values(
+        'mean_absolute_shap', ascending=False).to_csv(root / 'results/shap_global.csv', index=False)
+    meta = {'units':units, 'background_rows':len(training), 'explained_rows':len(test),
+            'base_value':float(bases[0]), 'shap_version':shap.__version__,
+            'model_sha256':hashlib.sha256(model_path.read_bytes()).hexdigest(),
+            'method':'Independent/interventional transformed-feature SHAP; category columns summed by source feature',
+            'limitation':'Does not account for correlated features or establish causation. Grouped values sum transformed-column attributions, not a separately refitted grouped-feature game.'}
+    (root / 'results/shap_metadata.json').write_text(json.dumps(meta, indent=2))
+    print(f'Saved SHAP explanations for {len(test)} held-out records; units: {units}. Additivity verified.')
+    return meta

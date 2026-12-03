@@ -10,7 +10,8 @@ Five pages: EDA; Preprocessing; Model & Evaluation; Live Prediction; Insights & 
 The package already includes a trained model and saved results. You can run the app immediately,
 or work through the two notebooks to understand and regenerate it. Extract the WHOLE ZIP into
 a separate folder before copying files into your existing Git repository. Keep your original
-professor notebooks unchanged as references.
+professor notebooks unchanged as references. When updating your existing Milestone 2 repository,
+copy ALL contents into Milestone 2; do not leave supporting files in a nested project folder.
 
 ### VS Code / Windows / Python 3.11
 Open the extracted project folder in VS Code, then use PowerShell:
@@ -101,3 +102,41 @@ Only processed.cleveland.data is used; other cohorts are excluded.
 The app and notebooks are adaptations of the two instructor-provided templates, with
 AI-assisted implementation. Review and explain the code before submission and follow
 course rules regarding assistance and attribution.
+
+## Version 2 — visual, language and SHAP update
+- Dark theme with matching charcoal sidebar/notice and readable labels.
+- Sidebar Plain language / Statistical language selector (plain is the default).
+- EDA plots use 80% of content width; both outcomes are always included.
+- Missing-value table sorted descending; concise model-parameter tables.
+- Confusion matrix displays Present first on both axes: TP/FN then FP/TN.
+- Global and live SHAP explanations, original-feature labels, and explanatory text.
+- Unknown numeric inputs blank and disable immediately, then restore the last value.
+- A changed profile clears the previous prediction to avoid stale explanations.
+
+### Update your existing installation
+Copy **all ZIP contents directly into Milestone 2**, replacing matching files.
+Keep data/, results/ and .streamlit/ as folders. Leave .venv311 and .git untouched.
+From your activated Python 3.11 PowerShell terminal:
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m streamlit run classification_app.py
+```
+SHAP is a new dependency. A trained model and SHAP evidence are already included; you do
+not need to retrain to preview the update. Commit and merge to the branch your cloud app watches.
+
+### New files
+- explanations.py: shared SHAP creation, grouping, and mathematical checks.
+- results/shap_background.npz: fitted training data in the model's transformed feature space.
+- results/shap_values.csv: original-feature grouped contributions for test records.
+- results/shap_global.csv: mean absolute grouped SHAP ranking across test records.
+- results/shap_metadata.json: method, units, row counts and matching-model checksum.
+All five are used by the app and must be uploaded.
+
+### Explanation interpretation
+The delivered logistic model uses independent/interventional Linear SHAP in log-odds.
+Contributions sum to the model's decision score, not directly to a probability.
+One-hot columns are summed into their original feature. Global averages use the held-out
+records for descriptive explanation only; they do not select or tune the model.
+Correlations are not modelled by this masker, so credit may differ with a conditional approach.
+A missing measurement's contribution describes its imputed value, not an observed measurement.
+Source: https://shap.readthedocs.io/en/stable/generated/shap.LinearExplainer.html

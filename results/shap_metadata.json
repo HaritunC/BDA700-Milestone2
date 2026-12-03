@@ -1,0 +1,10 @@
+{
+  "units": "log-odds",
+  "background_rows": 242,
+  "explained_rows": 61,
+  "base_value": -0.07740158246813311,
+  "shap_version": "0.49.1",
+  "model_sha256": "2d6160c85e34bdac1be09a00c7702458e4ebe982c500391b18431dfb12083ddb",
+  "method": "Independent/interventional transformed-feature SHAP; category columns summed by source feature",
+  "limitation": "Does not account for correlated features or establish causation. Grouped values sum transformed-column attributions, not a separately refitted grouped-feature game."
+}
