@@ -11,6 +11,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 import streamlit as st
+import base64
 from feature_schema import FEATURES, NUMERIC, CATEGORICAL, LABELS, OPTIONS
 from explanations import make_explainer, explain_rows
 
@@ -108,16 +109,24 @@ st.sidebar.write(evidence['selected_model'])
 st.sidebar.write(t('303 records from Cleveland · 13 measurements per record',
                     'Original UCI Cleveland cohort · 303 records · 13 predictors'))
 st.sidebar.markdown('[Dataset source](https://archive.ics.uci.edu/dataset/45/heart+disease)')
+# Embed the local image so it also works on Streamlit Cloud.
+image_data = base64.b64encode(
+    (ROOT / "Logo V2.png").read_bytes()
+).decode("utf-8")
+
 with st.sidebar:
     st.divider()
 
-    left, centre, right = st.columns([1, 3, 1])
-
-    with centre:
-        st.image(
-            str(ROOT / "Logo V2.png"),
-            width=100
-        )
+    st.markdown(
+        f"""
+        <div style="display: flex; justify-content: center;">
+            <img src="data:image/png;base64,{image_data}"
+                 width="100"
+                 alt="Project logo">
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
 
 
 def chart(fig, compact=False):
