@@ -232,17 +232,17 @@ elif page == 'Preprocessing':
 
 elif page == 'Model & Evaluation':
     st.header(t('How we chose and checked the model','Model selection and evaluation'))
-    st.write(t('We compared two models using five checks within the learning records. We chose the one with the highest average ROC-AUC score, then checked it on the separate test records.',
+    st.write(t('We compared two models using five checks within the training data. We chose the model that was better, on average, at distinguishing records with disease from those without it. We then evaluated it using separate records that were not used to train or select the model.',
                'Two prespecified models were compared on identical five-fold training splits. Highest mean validation ROC-AUC determined selection; the test set was reserved for final evaluation.'))
     st.subheader(t('What does ROC-AUC tell us?','Primary selection metric: ROC-AUC'))
     st.write(t('ROC-AUC measures how well the model ranks records with disease above records without disease. A score of 0.5 is chance-level ranking; 1.0 is perfect ranking. It is not the percentage of correct predictions.',
                'ROC-AUC measures discrimination across classification thresholds. It is the probability that a randomly chosen positive record ranks above a randomly chosen negative record (with ties counted half). It does not measure calibration.'))
     st.write('**'+t('Model chosen: ','Selected model: ')+evidence['selected_model'])
-    st.subheader(t('1 · Compare the five learning checks','1 · Training-set cross-validation'))
-    display=comparison[['model','roc_auc_mean','roc_auc_std','recall_mean','accuracy_mean']].copy()
+    st.subheader(t('1 · Compare the five cross validated learning checks','1 · Training-set cross-validation'))
+    display=comparison[['model','roc_auc_mean','roc_auc_std','recall_mean', 'precision_mean','accuracy_mean']].copy()
     display.columns=[t('Model','Model'),t('Average ranking score (ROC-AUC)','Mean ROC-AUC'),
                      t('Variation between checks (SD)','ROC-AUC SD'),t('Disease cases detected (recall)','Mean recall'),
-                     t('Correct classifications (accuracy)','Mean accuracy')]
+                     t('Positive predictions confirmed (precision)', 'Mean precision'), t('Correct classifications (accuracy)','Mean accuracy')]
     st.table(display.set_index('Model').round(3))
     st.write(t('Each model was checked on five different portions of the training data. We show its average score and how much the scores varied. That variation is not a guaranteed range for future results, and a small score difference does not prove one model is better.',
                'Means and sample standard deviations across folds. Fold standard deviations are not confidence intervals; a small difference is not proof of superiority.'))
@@ -262,7 +262,7 @@ elif page == 'Model & Evaluation':
     st.subheader(t('2 · Final check on records kept aside','2 · Held-out test evaluation'))
     st.write(t(f"The model learned from {evidence['train_rows']} records and was checked on {evidence['test_rows']} separate records. We focus on finding disease-present cases. The final check did not choose the model.",
        f"{evidence['train_rows']} training records · {evidence['test_rows']} test records · positive class = disease present. The test set did not select the model."))
-    metric_names={'accuracy':'Correct answers','precision':'Positive predictions confirmed','recall':'Disease cases detected','f1':'Precision/recall balance','roc_auc':'Ranking score (ROC-AUC)'}
+    metric_names={'accuracy':'Overall correct predictions','precision':'Of those predicted to have disease, how many did?','recall':'Of those with disease, how many were detected?','f1':'Precision/recall balance','roc_auc':'Ranking score (ROC-AUC)'}
     for keys in [['accuracy','precision','recall'],['f1','roc_auc']]:
         for col,key in zip(st.columns(len(keys)),keys):
             col.metric(metric_names[key] if plain else key.replace('_',' ').upper(),f"{evidence['metrics'][key]:.3f}")
