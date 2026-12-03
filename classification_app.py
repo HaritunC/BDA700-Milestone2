@@ -116,7 +116,7 @@ with st.sidebar:
     with centre:
         st.image(
             str(ROOT / "Logo V2.png"),
-            width=140
+            width=100
         )
 
 
