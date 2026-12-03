@@ -108,6 +108,16 @@ st.sidebar.write(evidence['selected_model'])
 st.sidebar.write(t('303 records from Cleveland · 13 measurements per record',
                     'Original UCI Cleveland cohort · 303 records · 13 predictors'))
 st.sidebar.markdown('[Dataset source](https://archive.ics.uci.edu/dataset/45/heart+disease)')
+with st.sidebar:
+    st.divider()
+
+    left, centre, right = st.columns([1, 3, 1])
+
+    with centre:
+        st.image(
+            str(ROOT / "Logo V2.png"),
+            use_container_width=True
+        )
 
 
 def chart(fig, compact=False):
@@ -142,7 +152,6 @@ if page == 'EDA':
     cols = st.columns(3)
     cols[0].metric(t('Records shown','Selected records'),len(view))
     cols[1].metric(t('Recorded disease present','Disease prevalence'),f'{view.target.mean():.1%}')
-    cols[2].metric(t('Missing measurements','Missing feature values'),int(view[FEATURES].isna().sum().sum()))
     st.subheader(t('Records with and without disease','Class distribution'))
     counts = view.target.value_counts().reindex([0,1],fill_value=0)
     fig, ax = plt.subplots(figsize=(8,4))
@@ -159,7 +168,7 @@ if page == 'EDA':
         edges = np.histogram_bin_edges(view[feat].dropna(), bins=bins)
         for status,color in [('Absent',BLUE),('Present',ORANGE)]:
             ax.hist(view.loc[view['Disease status']==status,feat].dropna(),bins=edges,
-                    alpha=.80,label=status,color=color)
+                    alpha=.70,label=status,color=color)
         ax.legend(title='Disease status')
     else:
         counts = pd.crosstab(view[feat].map(OPTIONS[feat]),view['Disease status']).reindex(columns=['Absent','Present'],fill_value=0)
