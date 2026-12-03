@@ -421,6 +421,4 @@ else:
 - Interventional SHAP does not model predictor correlations or causality.
 - No calibration study, subgroup fairness assessment or clinical validation.
 - Future work: external validation, calibration and subgroup evaluation.'''))
-    st.write(t('Built from the professor’s examples for saving a model and creating an interactive app.',
-               'Adapted from the professor-provided Streamlit1 serialization workflow and Streamlit2 EDA/preprocessing/evaluation/prediction structure.'))
     st.markdown('[UCI dataset and attribution](https://archive.ics.uci.edu/dataset/45/heart+disease) · [Dataset DOI](https://doi.org/10.24432/C52P4X)')
