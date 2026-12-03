@@ -165,7 +165,7 @@ if page == 'EDA':
     counts = view.target.value_counts().reindex([0,1],fill_value=0)
     fig, ax = plt.subplots(figsize=(8,4))
     bars = ax.bar(['Absent','Present'],counts,color=BLUE,width=.55)
-    ax.grid(false)
+    ax.grid(False)
     ax.bar_label(bars,padding=4,color=TEXT,fontsize=14)
     ax.set_ylabel('Number of records'); ax.set_xlabel('Recorded disease status')
     ax.set_ylim(0,counts.max()*1.2); chart(fig,True)
