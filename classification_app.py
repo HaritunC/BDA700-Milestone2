@@ -190,7 +190,7 @@ if page == 'EDA':
     fig,ax=plt.subplots(figsize=(8,5))
     corr=view[NUMERIC].corr(); corr.index=[label(f) for f in NUMERIC];corr.columns=corr.index
     # Short code labels avoid unreadably long heatmap axes; readable legend is below.
-    sns.heatmap(view[NUMERIC].corr(),annot=True,fmt='.2f',cmap='vlag',center=0,ax=ax,annot_kws={'fontsize':13})
+    sns.heatmap(view[NUMERIC].corr(),annot=True,fmt='.2f',cmap='vlag',center=0,ax=ax,annot_kws={'fontsize':11})
     chart(fig,True)
     st.write(' · '.join(f'**{f}**: {label(f)}' for f in NUMERIC))
     with st.expander(t('See example records and a summary of measurements','View sample records and summary statistics')):
