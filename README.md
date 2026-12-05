@@ -7,11 +7,6 @@ An educational Streamlit classifier using the original UCI Cleveland cohort.
 Five pages: EDA; Preprocessing; Model & Evaluation; Live Prediction; Insights & Limitations.
 
 ## Start here
-The package already includes a trained model and saved results. You can run the app immediately,
-or work through the two notebooks to understand and regenerate it. Extract the WHOLE ZIP into
-a separate folder before copying files into your existing Git repository. Keep your original
-professor notebooks unchanged as references. When updating your existing Milestone 2 repository,
-copy ALL contents into Milestone 2; do not leave supporting files in a nested project folder.
 
 ### VS Code / Windows / Python 3.11
 Open the extracted project folder in VS Code, then use PowerShell:
@@ -25,15 +20,15 @@ Use http://localhost:8501 and Ctrl+C to stop. In each notebook choose the `.venv
 `sys.executable` should end in `.venv311\Scripts\python.exe`.
 
 ## Notebook workflow and template origins
-1. **Cleveland_Model_Development.ipynb** follows `BDA700_Week8_Streamlit1.ipynb`:
+1. **Cleveland_Model_Development.ipynb**:
    load data → split → build pipeline → fit/evaluate → save using joblib.
    It extends the original with Cleveland code validation, fold-safe preprocessing,
    identical-fold model comparison and exported evaluation evidence.
-2. **Cleveland_Streamlit_App.ipynb** follows `week 8 - streamlit2.ipynb`:
+2. **Cleveland_Streamlit_App.ipynb**:
    explained `%%writefile` cells generate app/deployment files. The original EDA,
    preprocessing, evaluation and live prediction structure is retained, with an insights page.
    In-app training is replaced by the first template's cached saved-model loader.
-3. `train_model.py` is the equivalent runnable training code for users who prefer scripts.
+
 
 Run development sections in order. Restart the kernel after dependency changes.
 The app notebook overwrites generated source files; edit its cells if it is your source of truth.
@@ -72,18 +67,6 @@ Keep these paths together at repository root:
 The notebooks, train_model.py, requirements-dev.txt and VALIDATION.md document/reproduce the work.
 Do not upload `.venv311`, caches or secrets. `.gitignore` handles them.
 
-### Streamlit Community Cloud
-Repository: HaritunC/BDA700-Milestone2; branch: main; entrypoint: classification_app.py.
-Choose **Python 3.11 in Advanced settings before deployment**.
-The app uses only requirements.txt; FastAPI and Uvicorn are unnecessary here.
-The runtime pins retain the professor's pandas, matplotlib, seaborn, scikit-learn and
-Streamlit versions; explicit NumPy, SciPy and joblib pins align serialization dependencies.
-Python 3.11.18 was used to generate the delivered model. Use the pinned versions when
-retraining and deploying; retrain after changing the machine-learning dependencies.
-Copy model and results together after a training run; a SHA-256 check detects mismatched files.
-
-Live URL: add your deployed URL here after deployment.
-
 ## Interpretation and limitations
 Disease presence is the positive class. Predictions concern the dataset's recorded status,
 not future risk. Probabilities are uncalibrated model estimates. The app is an educational
@@ -92,45 +75,6 @@ imputation, clinical input requirements, correlated features and lack of externa
 subgroup validation limit generalization. Test results are not clinical effectiveness evidence.
 Numeric form bounds come from the observed cohort; they are not clinical normal ranges.
 Unknown inputs are imputed; an all-unknown profile is rejected. No submitted inputs are saved.
-
-## Source and license
-Janosi, A., Steinbrunn, W., Pfisterer, M., & Detrano, R. (1989).
-Heart Disease [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C52P4X.
-Dataset: https://archive.ics.uci.edu/dataset/45/heart+disease
-CC BY 4.0. See data/SOURCE.md for the original download URL and raw-file checksum.
-Only processed.cleveland.data is used; other cohorts are excluded.
-The app and notebooks are adaptations of the two instructor-provided templates, with
-AI-assisted implementation. Review and explain the code before submission and follow
-course rules regarding assistance and attribution.
-
-## Version 2 — visual, language and SHAP update
-- Dark theme with matching charcoal sidebar/notice and readable labels.
-- Sidebar Plain language / Statistical language selector (plain is the default).
-- EDA plots use 80% of content width; both outcomes are always included.
-- Missing-value table sorted descending; concise model-parameter tables.
-- Confusion matrix displays Present first on both axes: TP/FN then FP/TN.
-- Global and live SHAP explanations, original-feature labels, and explanatory text.
-- Unknown numeric inputs blank and disable immediately, then restore the last value.
-- A changed profile clears the previous prediction to avoid stale explanations.
-
-### Update your existing installation
-Copy **all ZIP contents directly into Milestone 2**, replacing matching files.
-Keep data/, results/ and .streamlit/ as folders. Leave .venv311 and .git untouched.
-From your activated Python 3.11 PowerShell terminal:
-```powershell
-python -m pip install -r requirements-dev.txt
-python -m streamlit run classification_app.py
-```
-SHAP is a new dependency. A trained model and SHAP evidence are already included; you do
-not need to retrain to preview the update. Commit and merge to the branch your cloud app watches.
-
-### New files
-- explanations.py: shared SHAP creation, grouping, and mathematical checks.
-- results/shap_background.npz: fitted training data in the model's transformed feature space.
-- results/shap_values.csv: original-feature grouped contributions for test records.
-- results/shap_global.csv: mean absolute grouped SHAP ranking across test records.
-- results/shap_metadata.json: method, units, row counts and matching-model checksum.
-All five are used by the app and must be uploaded.
 
 ### Explanation interpretation
 The delivered logistic model uses independent/interventional Linear SHAP in log-odds.
