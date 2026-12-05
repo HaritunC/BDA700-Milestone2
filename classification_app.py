@@ -282,7 +282,12 @@ if page == "EDA":
     cols = st.columns(3)
     cols[0].metric(t("Records shown", "Selected records"), len(view))
     cols[1].metric(
-        t("Recorded disease present", "Disease prevalence"), f"{view.target.mean():.1%}"
+        t("Records with disease present", "Disease-positive records"),
+        int(view["target"].eq(1).sum()),
+    )
+    cols[2].metric(
+        t("Percentage with disease present", "Disease prevalence"),
+        f"{view['target'].mean():.1%}",
     )
     st.subheader(t("Records with and without disease", "Class distribution"))
     counts = view.target.value_counts().reindex([0, 1], fill_value=0)
