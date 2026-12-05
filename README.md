@@ -76,7 +76,7 @@ subgroup validation limit generalization. Test results are not clinical effectiv
 Numeric form bounds come from the observed cohort; they are not clinical normal ranges.
 Unknown inputs are imputed; an all-unknown profile is rejected. No submitted inputs are saved.
 
-### Explanation interpretation
+## Explanation interpretation
 The delivered logistic model uses independent/interventional Linear SHAP in log-odds.
 Contributions sum to the model's decision score, not directly to a probability.
 One-hot columns are summed into their original feature. Global averages use the held-out
