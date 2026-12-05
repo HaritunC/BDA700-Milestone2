@@ -118,7 +118,7 @@ st.sidebar.write(t('303 records from Cleveland · 13 measurements per record',
 st.sidebar.markdown('[Dataset source](https://archive.ics.uci.edu/dataset/45/heart+disease)')
 # Embed the local image so it also works on Streamlit Cloud.
 image_data = base64.b64encode(
-    (ROOT / "images" /"Logo V2.png").read_bytes()
+    (ROOT / "Images" /"Logo V2.png").read_bytes()
 ).decode("utf-8")
 
 with st.sidebar:
