@@ -11,6 +11,8 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
+import shap
+from matplotlib.ticker import PercentFormatter
 import streamlit as st
 import base64
 from feature_schema import FEATURES, NUMERIC, CATEGORICAL, LABELS, OPTIONS
@@ -154,6 +156,31 @@ def load_explainer(expected_hash):
     return make_explainer(model, background)
 
 
+@st.cache_data
+def pdp_values(feature, expected_hash):
+    """Average predictions after replacing one raw feature across training rows.
+
+    The fitted pipeline handles imputation, scaling and encoding exactly as it
+    does for live predictions. No fitting or test-set tuning occurs here.
+    """
+    model = load_model(expected_hash)
+    training = load_evidence()[0]
+    training = training.loc[training["partition"].eq("train"), FEATURES].copy()
+    observed = training[feature].dropna().to_numpy()
+    if feature in CATEGORICAL or feature == "ca":
+        grid = np.sort(np.unique(observed))
+    else:
+        low, high = np.quantile(observed, [0.05, 0.95])
+        grid = np.unique(np.linspace(low, high, 40))
+    positive_column = int(np.flatnonzero(model.classes_ == 1)[0])
+    averages = []
+    for value in grid:
+        changed = training.copy()
+        changed[feature] = value
+        averages.append(model.predict_proba(changed)[:, positive_column].mean())
+    return grid, np.asarray(averages)
+
+
 required = [
     "classification_model.joblib",
     "data/cleveland.csv",
@@ -245,7 +272,7 @@ def shap_note():
     if shap_meta["units"] == "log-odds":
         st.write(
             t(
-                "Contribution bars use the model’s internal score, called log-odds—not percentage points. Positive values push toward disease present; negative values push toward absent.",
+                "SHAP contributions use the model’s internal score, called log-odds—not percentage points. Positive values push toward disease present; negative values push toward absent.",
                 "SHAP units: log-odds of disease present. Base value + summed contributions = decision_function; the sigmoid converts that total to probability.",
             )
         )
@@ -846,48 +873,78 @@ else:
         )
     )
     st.subheader(
-        t("Which measurements most influenced the model?", "Global SHAP importance")
+        t("How measurements influenced individual predictions", "SHAP beeswarm summary")
     )
     st.write(
         t(
-            f"This chart summarizes how strongly each measurement affected the model’s answers across {shap_meta['explained_rows']} test records. Longer bars mean a larger average influence—not necessarily more disease.",
-            f"Mean absolute grouped SHAP across {shap_meta['explained_rows']} held-out records, using {shap_meta['background_rows']} training records as background. Magnitude does not show effect direction.",
+            "Each dot represents one test record. Dots to the right push the model toward disease present; dots to the left push toward absent. Measurements are ordered by their average influence. Blue means a lower numerical value and red means a higher one; grey indicates a category or a missing value.",
+            "Grouped SHAP values for held-out records, ordered by mean absolute SHAP. Colour represents raw numeric feature values; categorical and missing values are grey. One-hot contributions are summed to their source measurement.",
         )
     )
-    global_shap = pd.read_csv(ROOT / "results/shap_global.csv").head(10).iloc[::-1]
-    fig, ax = plt.subplots(figsize=(9, 6))
-    ax.barh(
-        [label(f) for f in global_shap.feature],
-        global_shap.mean_absolute_shap,
-        color=BLUE,
+    # Match each saved SHAP row to its original record before assigning colours.
+    vals = pd.read_csv(ROOT / "results/shap_values.csv")
+    records = df.loc[vals["row_index"], FEATURES].copy()
+    colour_values = records.astype(object)
+    # Category codes are labels, not a meaningful low-to-high measurement scale.
+    for feature in CATEGORICAL:
+        colour_values[feature] = records[feature].map(OPTIONS[feature])
+    summary = shap.Explanation(
+        values=vals[FEATURES].to_numpy(dtype=float),
+        data=colour_values.to_numpy(),
+        feature_names=[label(feature) for feature in FEATURES],
     )
-    ax.set_xlabel("Mean absolute SHAP (" + shap_meta["units"] + ")")
-    ax.set_title("Top 10 measurements")
+    fig, ax = plt.subplots(figsize=(11, 8))
+    shap.plots.beeswarm(
+        summary,
+        max_display=len(FEATURES),
+        ax=ax,
+        plot_size=None,
+        show=False,
+        axis_color=TEXT,
+        color_bar_label=t("Numerical measurement value", "Numeric feature value"),
+    )
+    ax.set_xlabel("SHAP (" + shap_meta["units"] + ")")
+    ax.tick_params(axis="both", labelsize=12)
     fig.tight_layout()
     chart(fig)
     shap_note()
-    with st.expander(
+
+    st.subheader(
+        t("How predictions change with a measurement", "Partial dependence plot (PDP)")
+    )
+    feat = st.selectbox(
+        t("Measurement", "Feature"), FEATURES, format_func=label, key="shap_feature"
+    )
+    st.write(
         t(
-            "See how one measurement’s influence varies",
-            "Explore SHAP contributions by feature",
+            "For each value shown, we give every training record that value, keep its other measurements unchanged, and average the model’s predictions. The model is not retrained.",
+            "One-way brute-force partial dependence of disease-present probability, averaged over training records using the saved preprocessing and classifier pipeline.",
         )
-    ):
-        feat = st.selectbox(
-            t("Measurement", "Feature"), FEATURES, format_func=label, key="shap_feature"
+    )
+    grid, averages = pdp_values(feat, evidence["model_sha256"])
+    fig, ax = plt.subplots(figsize=(9, 5))
+    if feat in CATEGORICAL:
+        # Separate points avoid implying a continuous order between categories.
+        positions = np.arange(len(grid))
+        ax.scatter(positions, averages, color=BLUE, s=80)
+        ax.set_xticks(positions)
+        ax.set_xticklabels([OPTIONS[feat].get(v, str(v)) for v in grid], rotation=20, ha="right")
+    else:
+        ax.plot(grid, averages, color=BLUE, linewidth=2.5)
+    ax.set_xlabel(label(feat))
+    ax.set_ylabel(t("Average predicted probability of disease present", "Partial dependence: P(disease present)"))
+    ax.yaxis.set_major_formatter(PercentFormatter(1.0))
+    ax.set_ylim(0, 1)
+    ax.grid(False, axis="x")
+    ax.grid(True, axis="y", alpha=0.25)
+    fig.tight_layout()
+    chart(fig)
+    st.write(
+        t(
+            "This describes the model’s behaviour, not what would happen if someone changed a measurement. Related measurements can produce unrealistic combinations in this calculation. Numerical curves show the middle 90% of observed training values; vessel counts use observed whole numbers.",
+            "PDPs are descriptive, not causal. Correlated predictors can create off-distribution combinations. Continuous grids span training percentiles 5–95; categorical and vessel-count grids use observed training values. Probabilities have not been externally calibrated.",
         )
-        vals = pd.read_csv(ROOT / "results/shap_values.csv")
-        records = df.loc[vals.row_index, feat]
-        fig, ax = plt.subplots(figsize=(8, 4))
-        ax.scatter(records, vals[feat], color=BLUE, alpha=0.8)
-        ax.axhline(0, color=TEXT, lw=1)
-        ax.set(xlabel=label(feat), ylabel="SHAP (" + shap_meta["units"] + ")")
-        chart(fig)
-        st.write(
-            t(
-                "Each dot is one test record with a known measurement. Missing measurements are not shown here. Categories use their original codes.",
-                "Held-out feature values versus grouped SHAP. Missing raw values are omitted; categorical axes use original UCI codes.",
-            )
-        )
+    )
     st.subheader(t("What to keep in mind", "Limitations"))
     st.markdown(
         t(
