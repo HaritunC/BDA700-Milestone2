@@ -998,6 +998,14 @@ else:
         if missing:
             st.write(t(f"{missing} records had no recorded value and are not included in this description.", f"Excluded missing raw values: n = {missing}."))
 
+    st.markdown(
+        '<div style="height: 20px;"></div>',
+        unsafe_allow_html=True,
+    )
+
+    st.subheader(
+        t("How predictions change with a measurement", "Partial dependence plot (PDP)")
+    )
     st.subheader(
         t("How predictions change with a measurement", "Partial dependence plot (PDP)")
     )
