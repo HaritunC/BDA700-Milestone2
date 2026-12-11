@@ -869,7 +869,7 @@ else:
     X = records[FEATURES].astype(float).copy()
     X.columns = [label(feature) for feature in FEATURES]
 
-    plt.figure(figsize=(11, 8))
+    plt.figure(figsize=(10, 8))
     shap.summary_plot(
         shap_values,
         X,
@@ -884,6 +884,7 @@ else:
         ),
     )
     fig, ax = plt.gcf(), plt.gca()
+    plt.gca().grid(False, axis="x")
     ax.set_xlabel("SHAP (" + shap_meta["units"] + ")")
     ax.tick_params(axis="both", labelsize=12)
     fig.tight_layout()
