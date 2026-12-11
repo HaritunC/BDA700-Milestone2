@@ -926,7 +926,7 @@ else:
         model_expected_value=True,
         feature_expected_value=not categorical,
         show=False,
-        hist=False,
+        hist=True,
         xmin=float(X[feat].min()),
         xmax=float(X[feat].max()),
         npoints=(len(categories) if categorical else
@@ -956,7 +956,7 @@ else:
     ax.set_ylabel(t("Average predicted probability of disease present", "Partial dependence: P(disease present)"))
     ax.yaxis.set_major_formatter(PercentFormatter(1.0))
     ax.grid(False, axis="x")
-    ax.grid(True, axis="y", alpha=0.25)
+    ax.grid(False, axis="y")
     fig.tight_layout()
     chart(fig)
     st.write(
