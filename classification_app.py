@@ -932,10 +932,10 @@ else:
         "oldpeak": "ST depression", "slope": "ST slope",
         "ca": "Vessel count", "thal": "Stress-test result",
     }
-     # Five buttons per row.
-    for start in range(0, len(ordered_features), 5):
-        columns = st.columns(5)
-        for column, feature in zip(columns, ordered_features[start:start + 5]):
+     # Seven buttons per row.
+    for start in range(0, len(ordered_features), 7):
+        columns = st.columns(7)
+        for column, feature in zip(columns, ordered_features[start:start + 7]):
             column.button(
                 short_labels[feature],
                 key="summary_button_" + feature,
