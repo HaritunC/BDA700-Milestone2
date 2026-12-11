@@ -149,11 +149,11 @@ def load_model(expected_hash):
 
 
 @st.cache_resource
-def load_explainer(expected_hash):
+def load_explainer(expected_hash, method="standard"):
     model = load_model(expected_hash)
     with np.load(ROOT / "results/shap_background.npz") as saved:
         background = saved["data"].copy()
-    return make_explainer(model, background)
+    return make_explainer(model, background, method=method)
 
 
 required = [
@@ -760,16 +760,11 @@ elif page == "Live Prediction":
                 "Enter whole numbers for: " + ", ".join(label(f) for f in invalid)
             )
         else:
-            explainer, units = load_explainer(evidence["model_sha256"])
-            values, bases = explain_rows(model, explainer, units, row)
             st.session_state["prediction"] = {
                 "class": int(model.predict(row)[0]),
                 "probability": float(
                     model.predict_proba(row)[0, list(model.classes_).index(1)]
                 ),
-                "values": values[0],
-                "base": float(bases[0]),
-                "units": units,
                 "missing": int(row.isna().sum().sum()),
             }
             st.session_state["pred_signature"] = signature
@@ -799,6 +794,39 @@ elif page == "Live Prediction":
             )
         )
         st.subheader(t("Why did the model give this answer?", "Local SHAP explanation"))
+        # Stable method keys preserve the selection across language changes.
+        methods = ["standard", "correlation"] if hasattr(model.named_steps["classifier"], "coef_") else ["standard"]
+        method = st.radio(
+            t("How should we explain this prediction?", "SHAP attribution method"),
+            methods,
+            format_func=lambda value: "Standard SHAP" if value == "standard" else "Correlation-aware SHAP",
+            key="local_shap_method",
+            horizontal=True,
+        )
+        if method == "standard":
+            st.write(t(
+                "Standard SHAP assigns credit without accounting for relationships between measurements. For this linear model, it reflects how each input contributes through the fitted model relative to the training baseline.",
+                "Interventional SHAP uses independent masking against the training background. Linear contributions reflect coefficients multiplied by deviations from background means, then summed from encoded columns to the 13 source features.",
+            ))
+        else:
+            st.write(t(
+                "Correlation-aware SHAP allows measurements that tend to vary together to share credit. Contributions may change, or even switch direction, although the model’s prediction stays the same. This is an approximate alternative explanation, not a more accurate prediction.",
+                "Correlation-dependent LinearExplainer with an Impute masker approximates conditional expectations using training means and covariances. Credit can be shared among correlated inputs, including inputs with zero model coefficients. The transform uses 2,000 sampled permutations (seed 42).",
+            ))
+            st.write(t(
+                "This method simplifies relationships between measurements. Category codes and missing-value replacements make that approximation imperfect, so interpret it as another view of the model.",
+                "The conditional calculation assumes a multivariate Gaussian distribution. Imputed and one-hot features violate that assumption; one-hot covariance is singular and handled internally by SHAP. Summing encoded attributions is not a separately computed conditional game over original features.",
+            ))
+        st.write(t(
+            "Switching methods changes how credit is shared, not the prediction. Neither method identifies causes of disease.",
+            "Both methods explain the same fitted model output with the same training-only background. Attribution is descriptive, not causal.",
+        ))
+        with st.spinner(t("Preparing the explanation…", "Computing SHAP attributions…")):
+            explainer, units = load_explainer(evidence["model_sha256"], method)
+            values, bases = explain_rows(model, explainer, units, row)
+        # Keep method-specific explanation local; prediction state contains only
+        # the unchanged class/probability and submitted-record signature.
+        result = dict(result, values=values[0], base=float(bases[0]), units=units)
         contributions = pd.Series(result["values"], index=FEATURES)
         up = contributions[contributions > 1e-10].nlargest(3)
         down = contributions[contributions < -1e-10].nsmallest(3)
@@ -823,24 +851,41 @@ elif page == "Live Prediction":
                 + ", ".join(label(f) for f in down.index)
                 + "."
             )
-        ordered = contributions.reindex(contributions.abs().sort_values().index)
-        fig, ax = plt.subplots(figsize=(9, 6))
-        ax.barh(
-            [label(f) for f in ordered.index],
-            ordered,
-            color=[ORANGE if v > 0 else BLUE for v in ordered],
+        # Show original category names and mark unavailable values explicitly.
+        # The fitted imputer, not the missing marker, supplies the model input.
+        display_values = []
+        for feature in FEATURES:
+            value = row.at[0, feature]
+            if pd.isna(value):
+                display_values.append(t("Unavailable (imputed)", "Missing (imputed)"))
+            elif feature in CATEGORICAL:
+                display_values.append(OPTIONS[feature][value])
+            else:
+                display_values.append(f"{value:g}")
+        explanation = shap.Explanation(
+            values=result["values"], base_values=result["base"],
+            data=np.asarray(display_values, dtype=object),
+            feature_names=[label(feature) for feature in FEATURES],
         )
-        ax.axvline(0, color=TEXT, lw=1)
-        ax.set_xlabel("SHAP contribution (" + result["units"] + ")")
-        ax.set_title(
-            t(
-                "Blue: toward absent · Amber: toward present",
-                "Grouped feature SHAP contributions",
-            )
-        )
+        shap.plots.waterfall(explanation, max_display=14, show=False)
+        fig = plt.gcf()
+        fig.set_size_inches(11, 7)
+        ax = fig.axes[0]
+        ax.set_title(t("How the measurements contributed to this prediction", "Local grouped SHAP waterfall"), pad=40)
+        ax.set_xlabel(t("Contributions on the model’s internal scale (log-odds)", "Model output and SHAP contributions (" + units + ")"))
+        # Waterfall creates twin axes for baseline/output labels. Keep text
+        # readable on the application's dark theme without changing its data.
+        for plot_ax in fig.axes:
+            plot_ax.tick_params(colors=TEXT)
+            for text in plot_ax.texts:
+                if isinstance(text.get_color(), str) and text.get_color() in ["#999999", "gray", "grey", "black", "#000000"]:
+                    text.set_color(TEXT)
         fig.tight_layout()
         chart(fig)
-        shap_note()
+        st.write(t(
+            "Start at E[f(X)], the model’s baseline score. Red arrows increase the score toward disease present; blue arrows decrease it toward absent. Together they reach f(x), the score for your inputs. These contributions are log-odds, not percentage-point changes. The probability is displayed above.",
+            "E[f(X)] + Σ grouped SHAP = f(x). For logistic regression these quantities are log-odds; sigmoid(f(x)) recovers disease-present probability. Feature values display submitted values; missing inputs use the fitted imputer.",
+        ))
         total = result["base"] + float(contributions.sum())
         st.write(
             t(
@@ -870,8 +915,9 @@ else:
         )
     )
     st.subheader(
-        t("How measurements influenced individual predictions", "SHAP beeswarm summary")
+        t("How measurements influenced individual predictions", "SHAP beeswarm summary — standard SHAP")
     )
+    st.write(t("This summary uses standard SHAP. Compare explanation methods for one prediction on the Live Prediction page.", "Global summary: standard/interventional SHAP only; the local method selector does not change this plot."))
     # Match each saved SHAP row to its original record before assigning colours.
     vals = pd.read_csv(ROOT / "results/shap_values.csv")
     records = df.loc[vals["row_index"], FEATURES].copy()
@@ -1011,7 +1057,7 @@ else:
         missing = int((~known).sum())
         if missing:
             st.write(t(f"{missing} records had no recorded value and are not included in this description.", f"Excluded missing raw values: n = {missing}."))
-
+    
     st.markdown(
         '<div style="height: 20px;"></div>',
         unsafe_allow_html=True,

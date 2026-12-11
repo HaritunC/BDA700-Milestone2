@@ -2,7 +2,8 @@
 We explain transformed model inputs, then SUM category contributions back to
 13 original features. Additivity is checked before any explanation is displayed.
 The background contains training records only. Independence-based masking does
-not model feature correlations and is not a causal interpretation.
+not model feature correlations. The optional correlation-aware linear method
+uses a Gaussian covariance approximation; neither method establishes causation.
 """
 
 from pathlib import Path
@@ -12,15 +13,40 @@ import numpy as np
 import pandas as pd
 import shap
 import joblib
+from threading import Lock
+
+_CORRELATION_LOCK = Lock()
 from feature_schema import FEATURES, NUMERIC, CATEGORICAL
 
 
-def make_explainer(model, background):
+def make_explainer(model, background, method="standard"):
+    """Build an attribution method, never fit or alter the predictive model."""
+    if method not in {"standard", "correlation"}:
+        raise ValueError(f"Unknown SHAP method: {method}")
     classifier = model.named_steps["classifier"]
     if hasattr(classifier, "coef_"):
+        if method == "correlation":
+            # Use the full training background's mean and covariance. Impute
+            # requests conditional linear SHAP, under a Gaussian approximation.
+            # One-hot inputs are not Gaussian; SHAP handles singular covariance
+            # internally. Grouping below sums encoded contributions, not a new
+            # conditional game defined directly over the 13 original features.
+            masker = shap.maskers.Impute(background)
+            # SHAP 0.49 uses NumPy's legacy RNG for permutation sampling.
+            # Cache construction in the app; restore RNG state after seeding.
+            with _CORRELATION_LOCK:
+                state = np.random.get_state()
+                try:
+                    np.random.seed(42)
+                    explainer = shap.LinearExplainer(classifier, masker, nsamples=2000)
+                finally:
+                    np.random.set_state(state)
+            return explainer, "log-odds"
         # Keep ALL supplied background rows rather than SHAP's default 100-row sample.
         masker = shap.maskers.Independent(background, max_samples=len(background))
         return shap.LinearExplainer(classifier, masker), "log-odds"
+    if method == "correlation":
+        raise ValueError("Correlation-aware SHAP currently requires a linear classifier.")
     # Optional support if a future training run selects the Random Forest.
     return (
         shap.TreeExplainer(

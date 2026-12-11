@@ -134,10 +134,25 @@ not need to retrain to preview the update. Commit and merge to the branch your c
 All five are used by the app and must be uploaded.
 
 ### Explanation interpretation
-The delivered logistic model uses independent/interventional Linear SHAP in log-odds.
+The global summary and default local explanation use independent/interventional Linear SHAP in log-odds.
 Contributions sum to the model's decision score, not directly to a probability.
 One-hot columns are summed into their original feature. Global averages use the held-out
 records for descriptive explanation only; they do not select or tune the model.
 Correlations are not modelled by this masker, so credit may differ with a conditional approach.
 A missing measurement's contribution describes its imputed value, not an observed measurement.
 Source: https://shap.readthedocs.io/en/stable/generated/shap.LinearExplainer.html
+
+
+## Live prediction: two SHAP explanations
+
+The live page offers standard and correlation-aware SHAP for the saved linear classifier.
+Both use the same full training-only transformed background and explain log-odds.
+Changing explanation methods never changes the class or probability. A waterfall shows
+the baseline plus all 13 grouped contributions; additivity is checked on every explanation.
+Correlation-aware SHAP uses `LinearExplainer` with `maskers.Impute`, 2,000 sampled
+permutations and seed 42. Its Gaussian covariance approximation is imperfect for
+one-hot and imputed features. It shares attribution among related inputs and is not
+a causal or necessarily more accurate explanation. Standard SHAP remains the global
+summary method. Category-column sums are not a separately defined grouped SHAP game.
+The correlation-aware option is limited to linear classifiers; a future model change
+requires reconsidering the explainer. No model retraining is required for this update.
