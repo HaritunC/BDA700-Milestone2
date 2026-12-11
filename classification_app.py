@@ -156,31 +156,6 @@ def load_explainer(expected_hash):
     return make_explainer(model, background)
 
 
-@st.cache_data
-def pdp_values(feature, expected_hash):
-    """Average predictions after replacing one raw feature across training rows.
-
-    The fitted pipeline handles imputation, scaling and encoding exactly as it
-    does for live predictions. No fitting or test-set tuning occurs here.
-    """
-    model = load_model(expected_hash)
-    training = load_evidence()[0]
-    training = training.loc[training["partition"].eq("train"), FEATURES].copy()
-    observed = training[feature].dropna().to_numpy()
-    if feature in CATEGORICAL or feature == "ca":
-        grid = np.sort(np.unique(observed))
-    else:
-        low, high = np.quantile(observed, [0.05, 0.95])
-        grid = np.unique(np.linspace(low, high, 40))
-    positive_column = int(np.flatnonzero(model.classes_ == 1)[0])
-    averages = []
-    for value in grid:
-        changed = training.copy()
-        changed[feature] = value
-        averages.append(model.predict_proba(changed)[:, positive_column].mean())
-    return grid, np.asarray(averages)
-
-
 required = [
     "classification_model.joblib",
     "data/cleveland.csv",
@@ -868,8 +843,10 @@ else:
     gap = comparison.iloc[0].roc_auc_mean - comparison.iloc[1].roc_auc_mean
     st.write(
         t(
-            f"{evidence['selected_model']} had the highest average ranking score in our learning checks. Its lead was {gap:.3f}, which is small and does not prove it will always be better.",
-            f"{evidence['selected_model']} had the highest mean CV ROC-AUC. The gap was {gap:.3f}; this does not establish statistically significant superiority.",
+            f"{evidence['selected_model']} had the highest average score for ranking records with disease above those without disease. "
+            f"Its score was **{gap:.3f} points higher** than the next model’s on a **0–1 scale**, where higher is better. "
+            "This small lead in our validation checks does not prove it will perform better on new records.",
+            f"{evidence['selected_model']} had the highest mean CV ROC-AUC. The gap was **{gap:.3f} ROC-AUC points**; this does not establish statistically significant superiority.",
         )
     )
     st.subheader(
@@ -888,21 +865,17 @@ else:
     # Category codes are labels, not a meaningful low-to-high measurement scale.
     for feature in CATEGORICAL:
         colour_values[feature] = records[feature].map(OPTIONS[feature])
-    summary = shap.Explanation(
-        values=vals[FEATURES].to_numpy(dtype=float),
-        data=colour_values.to_numpy(),
-        feature_names=[label(feature) for feature in FEATURES],
-    )
-    fig, ax = plt.subplots(figsize=(11, 8))
-    shap.plots.beeswarm(
-        summary,
-        max_display=len(FEATURES),
-        ax=ax,
-        plot_size=None,
-        show=False,
+    # Classic SHAP summary API: values and records have identical row/column order.
+    shap_values = vals[FEATURES].to_numpy(dtype=float)
+    X = colour_values.rename(columns={feature: label(feature) for feature in FEATURES})
+    plt.figure(figsize=(11, 8))
+    shap.summary_plot(
+        shap_values, X, show=False,
+        plot_type="dot", max_display=len(FEATURES), plot_size=(11, 8),
         axis_color=TEXT,
         color_bar_label=t("Numerical measurement value", "Numeric feature value"),
     )
+    fig, ax = plt.gcf(), plt.gca()
     ax.set_xlabel("SHAP (" + shap_meta["units"] + ")")
     ax.tick_params(axis="both", labelsize=12)
     fig.tight_layout()
@@ -921,28 +894,75 @@ else:
             "One-way brute-force partial dependence of disease-present probability, averaged over training records using the saved preprocessing and classifier pipeline.",
         )
     )
-    grid, averages = pdp_values(feat, evidence["model_sha256"])
-    fig, ax = plt.subplots(figsize=(9, 5))
-    if feat in CATEGORICAL:
-        # Separate points avoid implying a continuous order between categories.
-        positions = np.arange(len(grid))
-        ax.scatter(positions, averages, color=BLUE, s=80)
-        ax.set_xticks(positions)
-        ax.set_xticklabels([OPTIONS[feat].get(v, str(v)) for v in grid], rotation=20, ha="right")
-    else:
-        ax.plot(grid, averages, color=BLUE, linewidth=2.5)
+    # Use training records for averaging; keep the fitted pipeline unchanged.
+    X = df.loc[df["partition"].eq("train"), FEATURES].copy()
+    categorical = feat in CATEGORICAL
+    group = "categorical" if categorical else "numeric"
+    fields = CATEGORICAL if categorical else NUMERIC
+    imputer = model.named_steps["preprocess"].named_transformers_[group].named_steps["imputer"]
+    # Filling the selected field with its fitted replacement avoids NaN bounds
+    # and means inside SHAP. Other missing fields remain handled by the pipeline.
+    X[feat] = X[feat].fillna(imputer.statistics_[fields.index(feat)])
+    categories = np.sort(X[feat].unique()) if categorical else None
+    if categorical:
+        # SHAP uses evenly spaced grids. Map category codes to positions so it
+        # evaluates only valid categories (including irregular codes such as thal).
+        X[feat] = X[feat].map({value: i for i, value in enumerate(categories)})
+    positive_class = list(model.classes_).index(1)
+
+    def predict_disease_probability(rows):
+        rows = pd.DataFrame(rows, columns=FEATURES).copy()
+        if categorical:
+            positions = rows[feat].to_numpy().round().astype(int)
+            rows[feat] = categories[positions]
+        return model.predict_proba(rows)[:, positive_class]
+
+    fig, ax = plt.subplots(figsize=(10, 5))
+    shap.partial_dependence_plot(
+        feat,
+        predict_disease_probability,
+        X,
+        ice=False,
+        model_expected_value=True,
+        feature_expected_value=not categorical,
+        show=False,
+        hist=False,
+        xmin=float(X[feat].min()),
+        xmax=float(X[feat].max()),
+        npoints=(len(categories) if categorical else
+                 int(X[feat].max() - X[feat].min()) + 1 if feat == "ca" else 50),
+        ax=ax,
+    )
+    # SHAP creates extra axes for the expected-value labels. Synchronize their
+    # ranges with the main axes so reference labels remain aligned with lines.
+    ax.set_ylim(0, 1)
+    for extra in fig.axes[1:]:
+        if extra.get_yticklabels():
+            extra.set_ylim(0, 1)
+            extra.set_yticklabels([t("Average model prediction", "E[f(X)]")])
+        if extra.get_xticklabels() and extra.get_xlabel() == "":
+            if len(extra.get_xticks()) == 1:
+                extra.set_xlim(ax.get_xlim())
+                extra.set_xticklabels([t("Average measurement", "E[X]")])
+    if categorical:
+        curve = ax.lines[0]
+        curve.set_linestyle("None")
+        curve.set_marker("o")
+        curve.set_markersize(8)
+        ax.set_xticks(np.arange(len(categories)))
+        ax.set_xticklabels([OPTIONS[feat].get(v, str(v)) for v in categories], rotation=20, ha="right")
+    ax.set_title(label(feat) + " and predicted disease presence", pad=35)
     ax.set_xlabel(label(feat))
     ax.set_ylabel(t("Average predicted probability of disease present", "Partial dependence: P(disease present)"))
     ax.yaxis.set_major_formatter(PercentFormatter(1.0))
-    ax.set_ylim(0, 1)
     ax.grid(False, axis="x")
     ax.grid(True, axis="y", alpha=0.25)
     fig.tight_layout()
     chart(fig)
     st.write(
         t(
-            "This describes the model’s behaviour, not what would happen if someone changed a measurement. Related measurements can produce unrealistic combinations in this calculation. Numerical curves show the middle 90% of observed training values; vessel counts use observed whole numbers.",
-            "PDPs are descriptive, not causal. Correlated predictors can create off-distribution combinations. Continuous grids span training percentiles 5–95; categorical and vessel-count grids use observed training values. Probabilities have not been externally calibrated.",
+            "The horizontal dashed line is the model’s average prediction across training records. For numerical measurements, the vertical dashed line marks the average measurement (after filling missing values with the fitted replacement). Category codes have no meaningful average, so their vertical line is omitted. This describes the model, not what would happen if a person changed a measurement; related measurements can create unrealistic combinations.",
+            "SHAP PDP with ICE disabled, model expectation shown, and feature expectation shown for numeric inputs only. Grids span training ranges; vessel counts and categories use discrete values. Correlated predictors can create off-distribution combinations. These are descriptive model probabilities, not causal effects or externally calibrated risk estimates.",
         )
     )
     st.subheader(t("What to keep in mind", "Limitations"))
