@@ -869,7 +869,7 @@ else:
     X = records[FEATURES].astype(float).copy()
     X.columns = [label(feature) for feature in FEATURES]
 
-    plt.figure(figsize=(10, 6))
+    plt.figure(figsize=(10, 4))
     shap.summary_plot(
         shap_values,
         X,
