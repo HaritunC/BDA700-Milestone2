@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 BLUE, LIGHT_BLUE, ORANGE = "#6EA8E0", "#A6CAED", "#E7AB72"
 BG, PANEL, TEXT = "#14181F", "#252A32", "#F0F3F7"
 st.set_page_config(
-    page_title="Cleveland Heart Disease Explorer", page_icon="🫀", layout="wide"
+    page_title="Beyond prediction: Cardiovascular Risk Assessment using SHAP Explanations", page_icon="🫀", layout="wide"
 )
 # Theme is also saved in .streamlit/config.toml. Scoped CSS enlarges the small
 # widget/expander labels that Streamlit 1.41 does not expose as theme settings.
@@ -941,7 +941,7 @@ else:
                 key="summary_button_" + feature,
                 help=label(feature),
                 type="primary" if st.session_state["summary_measurement"] == feature else "secondary",
-                use_container_width=False,
+                use_container_width=True,
                 on_click=select_summary_measurement,
                 args=(feature,),
             )
