@@ -1,0 +1,30 @@
+{
+  "units": "probability",
+  "display_units": "percentage points",
+  "features": [
+    "age",
+    "sex",
+    "cp",
+    "trestbps",
+    "chol",
+    "fbs",
+    "restecg",
+    "thalach",
+    "exang",
+    "oldpeak",
+    "slope",
+    "ca",
+    "thal"
+  ],
+  "background_rows": 242,
+  "explained_rows": 61,
+  "base_value": 0.45864098508122275,
+  "model_sha256": "2d6160c85e34bdac1be09a00c7702458e4ebe982c500391b18431dfb12083ddb",
+  "data_sha256": "ab0915e220975711eb89914103135dc06dca01a6c6dd7f36747fce24d908cba7",
+  "values_sha256": "9f5e270358c959d08dfac0555c449599ae69f72c25885aad3f0b35aef9ddba1c",
+  "shap_version": "0.49.1",
+  "seed": 42,
+  "permutation_cycles": 32,
+  "method": "Independent original-feature probability Permutation SHAP; identity link; full fitted-imputed training background",
+  "limitation": "Approximate attributions; no correlation adjustment or causal interpretation. Numeric values saved as probability fractions, multiplied by 100 only for display."
+}

@@ -184,3 +184,54 @@ def explain_probability_rows(model, training_rows, rows):
     np.testing.assert_allclose(bases + values.sum(axis=1), target, atol=1e-8)
     np.testing.assert_allclose(bases, probability(background).mean(), atol=1e-8)
     return values, bases
+
+
+def export_probability_explanations(root):
+    """Save probability SHAP for test rows without fitting/changing the model.
+
+    Explain rows separately with the same seed as the live app so an identical
+    profile produces the same approximate attribution in both views.
+    """
+    root = Path(root)
+    model_path = root / "classification_model.joblib"
+    data_path = root / "data/cleveland.csv"
+    model = joblib.load(model_path)
+    data = pd.read_csv(data_path)
+    training = data.loc[data.partition == "train", FEATURES]
+    test = data.loc[data.partition == "test", FEATURES]
+    all_values, all_bases = [], []
+    for position in range(len(test)):
+        values, bases = explain_probability_rows(model, training, test.iloc[[position]])
+        all_values.append(values[0])
+        all_bases.append(float(bases[0]))
+        if (position + 1) % 10 == 0 or position + 1 == len(test):
+            print(f"Probability SHAP: {position + 1}/{len(test)} records", flush=True)
+    values = np.asarray(all_values)
+    bases = np.asarray(all_bases)
+    probabilities = model.predict_proba(test)[:, list(model.classes_).index(1)]
+    np.testing.assert_allclose(bases + values.sum(axis=1), probabilities, atol=1e-8)
+    result_dir = root / "results"
+    result_dir.mkdir(exist_ok=True)
+    table = pd.DataFrame(values, columns=FEATURES)
+    table.insert(0, "row_index", test.index)
+    table["base_value"] = bases
+    table["predicted_probability"] = probabilities
+    values_path = result_dir / "shap_probability_values.csv"
+    table.to_csv(values_path, index=False)
+    pd.DataFrame({"feature": FEATURES, "mean_absolute_shap": np.abs(values).mean(axis=0)}).sort_values(
+        "mean_absolute_shap", ascending=False
+    ).to_csv(result_dir / "shap_probability_global.csv", index=False)
+    metadata = {
+        "units": "probability", "display_units": "percentage points",
+        "features": FEATURES, "background_rows": len(training),
+        "explained_rows": len(test), "base_value": float(bases[0]),
+        "model_sha256": hashlib.sha256(model_path.read_bytes()).hexdigest(),
+        # Normalize text newlines so Windows/Git line endings do not invalidate evidence.
+        "data_sha256": hashlib.sha256(data_path.read_text().encode("utf-8")).hexdigest(),
+        "values_sha256": hashlib.sha256(values_path.read_text().encode("utf-8")).hexdigest(),
+        "shap_version": shap.__version__, "seed": 42, "permutation_cycles": 32,
+        "method": "Independent original-feature probability Permutation SHAP; identity link; full fitted-imputed training background",
+        "limitation": "Approximate attributions; no correlation adjustment or causal interpretation. Numeric values saved as probability fractions, multiplied by 100 only for display.",
+    }
+    (result_dir / "shap_probability_metadata.json").write_text(json.dumps(metadata, indent=2))
+    return metadata

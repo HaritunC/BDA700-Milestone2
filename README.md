@@ -134,7 +134,8 @@ not need to retrain to preview the update. Commit and merge to the branch your c
 All five are used by the app and must be uploaded.
 
 ### Explanation interpretation
-The global summary and default local explanation use independent/interventional Linear SHAP in log-odds.
+The optional standard local score explanation uses independent/interventional Linear SHAP in log-odds.
+The global summary and default local waterfall use original-feature probability SHAP.
 Contributions sum to the model's decision score, not directly to a probability.
 One-hot columns are summed into their original feature. Global averages use the held-out
 records for descriptive explanation only; they do not select or tune the model.
@@ -152,8 +153,7 @@ the baseline plus all 13 grouped contributions; additivity is checked on every e
 Correlation-aware SHAP uses `LinearExplainer` with `maskers.Impute`, 2,000 sampled
 permutations and seed 42. Its Gaussian covariance approximation is imperfect for
 one-hot and imputed features. It shares attribution among related inputs and is not
-a causal or necessarily more accurate explanation. Standard SHAP remains the global
-summary method. Category-column sums are not a separately defined grouped SHAP game.
+a causal or necessarily more accurate explanation. The global summary uses saved original-feature probability SHAP. Category-column sums are not a separately defined grouped SHAP game.
 The correlation-aware option is limited to linear classifiers; a future model change
 requires reconsidering the explainer. No model retraining is required for this update.
 
@@ -177,3 +177,20 @@ take longer; switching methods never changes the predictive model or probability
 No dependencies, retraining, or regeneration of saved model/results are required.
 After pushing the updated app and helper, reboot Streamlit Cloud once to reload
 the imported helper. Re-running notebooks is optional; the generated app is included.
+
+
+## Probability-based Insights summary
+
+The Insights summary and its measurement interpretations use precomputed
+probability SHAP for all held-out records, calculated with the same helper and
+per-record seed as the default live waterfall. Save files:
+- results/shap_probability_values.csv: raw probability-fraction contributions, row IDs, baselines, predictions
+- results/shap_probability_global.csv: mean absolute probability-fraction contributions
+- results/shap_probability_metadata.json: model/data/value hashes, units and method settings
+
+The app multiplies contributions by 100 once, for percentage-point display.
+The baseline is mean training predicted probability, not observed disease prevalence.
+Section 8 of Cleveland_Model_Development.ipynb regenerates both standard log-odds
+and probability evidence without retraining. Existing log-odds evidence is retained.
+Uploaded update includes ready-to-use probability evidence for the current saved
+model. Preserve the results/ folder when copying files into the repository.

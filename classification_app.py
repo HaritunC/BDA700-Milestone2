@@ -172,6 +172,30 @@ def local_explanation(expected_hash, method, profile):
     return values, bases, units
 
 
+@st.cache_data(show_spinner=False)
+def load_probability_summary(expected_hash):
+    """Read and verify the precomputed probability explanations."""
+    meta = json.loads((ROOT / "results/shap_probability_metadata.json").read_text())
+    path = ROOT / "results/shap_probability_values.csv"
+    if meta["model_sha256"] != expected_hash:
+        raise ValueError("Probability SHAP belongs to a different model. Regenerate Section 8 explanations.")
+    if meta["data_sha256"] != hashlib.sha256((ROOT / "data/cleveland.csv").read_text().encode("utf-8")).hexdigest():
+        raise ValueError("Probability SHAP and data differ. Regenerate Section 8 explanations.")
+    if meta["values_sha256"] != hashlib.sha256(path.read_text().encode("utf-8")).hexdigest():
+        raise ValueError("Probability SHAP values do not match their metadata.")
+    if meta["units"] != "probability" or meta["features"] != FEATURES:
+        raise ValueError("Unexpected probability SHAP units or feature order.")
+    values = pd.read_csv(path)
+    data = load_evidence()[0]
+    expected_rows = data.index[data.partition == "test"].to_numpy()
+    np.testing.assert_array_equal(values["row_index"].to_numpy(), expected_rows)
+    np.testing.assert_allclose(
+        values["base_value"] + values[FEATURES].sum(axis=1),
+        values["predicted_probability"], atol=1e-8,
+    )
+    return values, meta
+
+
 required = [
     "classification_model.joblib",
     "data/cleveland.csv",
@@ -183,6 +207,8 @@ required = [
     "results/shap_background.npz",
     "results/shap_global.csv",
     "results/shap_values.csv",
+    "results/shap_probability_values.csv",
+    "results/shap_probability_metadata.json",
 ]
 missing = [name for name in required if not (ROOT / name).exists()]
 if missing:
@@ -999,15 +1025,23 @@ else:
         )
     )
     st.subheader(
-        t("How measurements influenced individual predictions", "SHAP beeswarm summary — standard SHAP")
+        t("How measurements influenced individual predictions", "Probability SHAP beeswarm summary")
     )
-    st.write(t("This summary uses standard SHAP. Compare explanation methods for one prediction on the Live Prediction page.", "Global summary: standard/interventional SHAP only; the local method selector does not change this plot."))
+    st.write(t(
+        "This summary uses the same percentage explanation as the default Live Prediction waterfall. Each dot shows one measurement’s contribution to one test record’s predicted probability.",
+        "Precomputed independent probability Permutation SHAP over held-out records; same original-feature masking, training background and per-record seed as the local probability view.",
+    ))
     # Match each saved SHAP row to its original record before assigning colours.
-    vals = pd.read_csv(ROOT / "results/shap_values.csv")
+    try:
+        vals, probability_meta = load_probability_summary(evidence["model_sha256"])
+    except (ValueError, KeyError, AssertionError) as exc:
+        st.error(str(exc))
+        st.stop()
     records = df.loc[vals["row_index"], FEATURES].copy()
 
     # Keep SHAP values and feature values in matching row and column order.
-    shap_values = vals[FEATURES].to_numpy(dtype=float)
+    # Save fractions; convert to percentage points once for plotting and summaries.
+    shap_values = vals[FEATURES].to_numpy(dtype=float) * 100.0
 
     # Numeric values allow SHAP to colour the dots.
     X = records[FEATURES].astype(float).copy()
@@ -1031,24 +1065,28 @@ else:
     plt.gca().grid(False, axis="x")
     ax.set_xlabel(
         t(
-            "Contribution toward disease absent (−) or present (+)",
-            "SHAP value (" + shap_meta["units"] + ")",
+            "Contribution to predicted probability (percentage points)",
+            "Probability SHAP value (percentage points)",
         )
     )
     ax.tick_params(axis="both", labelsize=12)
     fig.tight_layout()
     chart(fig)
     st.subheader(t("How to read this chart", "Interpreting the SHAP summary"))
+    st.write(t(
+        f"The starting probability is **{probability_meta['base_value']:.1%}**, the model’s average prediction across training records. It is not the percentage of people with disease.",
+        f"Baseline E[P] = {probability_meta['base_value']:.6f}, computed over {probability_meta['background_rows']} training records. Explained records: {probability_meta['explained_rows']}. This is mean predicted probability, not observed prevalence.",
+    ))
     st.write(
         t(
-            "Each dot shows how one measurement contributes to one test record’s prediction compared with the model’s baseline. Dots to the right push toward disease present; dots to the left push toward absent. Measurements with larger average contributions appear higher in the chart. These values use the model’s internal scale, not percentage points.",
-            "Each dot is a held-out record’s grouped SHAP attribution relative to the training-background expected output. Rows are ranked by mean absolute SHAP. Positive values increase the disease-present output; negative values decrease it. For logistic regression, contributions add in log-odds, not probability.",
+            "Each dot shows how one measurement changes a test record’s predicted probability relative to the model’s baseline. A dot at +5 adds five percentage points; a dot at −3 subtracts three. For each record, its 13 contributions plus the baseline equal its predicted probability. Measurements with larger average contribution sizes appear higher in the chart.",
+            "Each dot is an approximate original-feature probability SHAP attribution, displayed ×100. E[P] + ΣSHAP = predicted P for each held-out record. Features are ranked by mean absolute probability attribution. Attributions use 32 paired permutation cycles per record; additivity is verified before export.",
         )
     )
     st.write(
         t(
             "Blue means a lower measurement value or category code; pink/red means a higher one. Grey indicates a missing recorded value. Category codes are labels: higher codes do not necessarily mean more severe disease. Colours describe the input; left or right shows its contribution to the prediction.",
-            "Colour encodes raw feature values or original UCI category codes; missing raw values are grey. Codes are not a common severity scale. One-hot attributions are summed to source features; colour is not the attribution sign.",
+            "Colour encodes raw feature values or original UCI category codes; missing raw values are grey. Codes are not a common severity scale. Whole original features are masked together; colour is not the attribution sign.",
         )
     )
     st.write(
@@ -1092,20 +1130,28 @@ else:
             )
     st.write(t(
         "These patterns describe this model, not causes of disease. Numerical summaries compare the lowest and highest quarters of recorded values, including ties; category summaries use each named group. Averages can hide differences between individual records.",
-        "Held-out grouped SHAP: numeric groups use ≤ Q1 and ≥ Q3 (including ties); categorical groups use original codes. Missing raw values are excluded per feature. These are descriptive group means, not causal effects or significance tests.",
+        "Held-out probability SHAP: numeric groups use ≤ Q1 and ≥ Q3 (including ties); categorical groups use original codes. Missing raw values are excluded per feature. Means are in percentage points, not group disease prevalence or causal effects.",
     ))
 
     def describe_group(name, values):
-        """Report a group's mean direction without implying every dot agrees."""
-        mean = float(np.mean(values))
-        if np.isclose(mean, 0.0, atol=1e-8):
-            direction = t("had an average contribution near zero", "mean attribution approximately zero")
+        """Describe the selected feature's mean contribution, not a group rate."""
+        mean = float(np.mean(values))  # already scaled to percentage points
+        if abs(mean) < 0.05:
+            sentence = t(
+                "this measurement’s average contribution was less than 0.05 percentage points from zero",
+                f"mean probability SHAP = {mean:+.3f} percentage points",
+            )
         elif mean > 0:
-            direction = t("pushed toward disease present on average", "positive mean attribution (toward disease present)")
+            sentence = t(
+                f"this measurement added **{mean:.1f} percentage points** to the predicted probability on average",
+                f"mean probability SHAP = **{mean:+.3f} percentage points** (toward disease present)",
+            )
         else:
-            direction = t("pushed toward disease absent on average", "negative mean attribution (toward disease absent)")
-        detail = "" if plain else f"; mean SHAP = {mean:+.3f} {shap_meta['units']}"
-        return f"**{name}** ({len(values)} records): {direction}{detail}."
+            sentence = t(
+                f"this measurement subtracted **{abs(mean):.1f} percentage points** from the predicted probability on average",
+                f"mean probability SHAP = **{mean:+.3f} percentage points** (toward disease absent)",
+            )
+        return f"**{name}** ({len(values)} records): {sentence}."
 
     for index in [FEATURES.index(st.session_state["summary_measurement"])]:
         feature = FEATURES[index]
@@ -1114,7 +1160,7 @@ else:
         known = np.isfinite(raw)
         st.subheader(label(feature))
         if not plain:
-            st.write(f"Mean absolute SHAP: {importance[index]:.3f} {shap_meta['units']}")
+            st.write(f"Mean absolute SHAP: {importance[index]:.3f} percentage points")
         if not known.any():
             st.write(t("No recorded values are available to describe this row.", "No non-missing raw values available."))
             continue
@@ -1141,7 +1187,7 @@ else:
         missing = int((~known).sum())
         if missing:
             st.write(t(f"{missing} records had no recorded value and are not included in this description.", f"Excluded missing raw values: n = {missing}."))
-
+    
     st.markdown(
         '<div style="height: 20px;"></div>',
         unsafe_allow_html=True,
