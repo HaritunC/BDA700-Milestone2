@@ -186,7 +186,8 @@ except Exception as exc:
     st.error(str(exc))
     st.stop()
 df["Disease status"] = df.target.map({0: "Absent", 1: "Present"})
-st.title("Beyond prediction: \nCardiovascular Risk Assessment using SHAP Explanations")
+st.title("Beyond Prediction")
+st.markdown("### Exploring Heart Disease Predictions with SHAP Explanations")
 st.write("BDA700 · Health Analytics · Chris Haritun & Lester Li")
 st.markdown(
     '<div class="notice">'
