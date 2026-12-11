@@ -131,3 +131,56 @@ def export_explanations(root):
         f"Saved SHAP explanations for {len(test)} held-out records; units: {units}. Additivity verified."
     )
     return meta
+
+
+def impute_original_features(model, rows):
+    """Apply saved imputers only; retain the 13 raw fields and category codes.
+
+    Using finite values lets the independent masker compare entries reliably.
+    This is equivalent to the model's fitted preprocessing, not a new fit.
+    """
+    result = rows[FEATURES].copy().astype(float)
+    preprocess = model.named_steps["preprocess"]
+    for group, fields in [("numeric", NUMERIC), ("categorical", CATEGORICAL)]:
+        imputer = preprocess.named_transformers_[group].named_steps["imputer"]
+        result[fields] = imputer.transform(result[fields])
+    return result
+
+
+def explain_probability_rows(model, training_rows, rows):
+    """Approximate SHAP of P(disease present), over 13 original measurements.
+
+    All training rows are the independent background. Original categories are
+    masked as whole features, so one-hot combinations remain valid. This is a
+    different output scale/game from summing transformed log-odds attributions;
+    the probability baseline is mean(predict_proba(training)), not sigmoid of
+    mean log-odds. Never apply sigmoid separately to SHAP contributions.
+    """
+    background = impute_original_features(model, training_rows)
+    observed = impute_original_features(model, rows)
+    positive = list(model.classes_).index(1)
+
+    def probability(values):
+        frame = pd.DataFrame(values, columns=FEATURES)
+        return model.predict_proba(frame)[:, positive]
+
+    masker = shap.maskers.Independent(background, max_samples=len(background))
+    # Paired forward/reverse permutations preserve additivity. 32 cycles is an
+    # approximation budget, not a statistical confidence statement. Seeding
+    # each computation makes repeat requests reproducible; restore global RNG.
+    with _CORRELATION_LOCK:
+        state = np.random.get_state()
+        try:
+            explainer = shap.PermutationExplainer(probability, masker, seed=42)
+            explanation = explainer(
+                observed, max_evals=32 * (2 * len(FEATURES) + 1),
+                batch_size=256, silent=True,
+            )
+        finally:
+            np.random.set_state(state)
+    values = np.asarray(explanation.values)
+    bases = np.asarray(explanation.base_values).reshape(-1)
+    target = model.predict_proba(rows[FEATURES])[:, positive]
+    np.testing.assert_allclose(bases + values.sum(axis=1), target, atol=1e-8)
+    np.testing.assert_allclose(bases, probability(background).mean(), atol=1e-8)
+    return values, bases

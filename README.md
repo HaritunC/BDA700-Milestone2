@@ -156,3 +156,24 @@ a causal or necessarily more accurate explanation. Standard SHAP remains the glo
 summary method. Category-column sums are not a separately defined grouped SHAP game.
 The correlation-aware option is limited to linear classifiers; a future model change
 requires reconsidering the explainer. No model retraining is required for this update.
+
+
+## Probability waterfall (default live explanation)
+
+Three buttons update one waterfall: Prediction explained (%), Standard SHAP, and
+Correlation-aware SHAP. The percentage view explains predict_proba directly with
+PermutationExplainer, an identity link, all training records, and 32 paired
+permutation cycles (seed 42). Original feature categories are masked together.
+Fitted imputers supply missing values before masking; no new preprocessing is fit.
+Contributions are approximate but their sum plus the baseline is checked against
+the prediction. Baseline = mean training predicted probability, not the disease
+prevalence or sigmoid of mean log-odds. Plot values are multiplied by 100 only after
+probability SHAP is computed: endpoints are percentages, arrows are percentage
+points. The log-odds methods retain their existing calculations. The probability
+mode uses original-feature masking rather than aggregation of encoded columns,
+so attribution differences reflect both output scale and the feature grouping.
+Results are cached by model, method, and entered profile. First calculation can
+take longer; switching methods never changes the predictive model or probability.
+No dependencies, retraining, or regeneration of saved model/results are required.
+After pushing the updated app and helper, reboot Streamlit Cloud once to reload
+the imported helper. Re-running notebooks is optional; the generated app is included.

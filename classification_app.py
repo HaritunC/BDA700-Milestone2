@@ -16,7 +16,7 @@ from matplotlib.ticker import PercentFormatter
 import streamlit as st
 import base64
 from feature_schema import FEATURES, NUMERIC, CATEGORICAL, LABELS, OPTIONS
-from explanations import make_explainer, explain_rows
+from explanations import make_explainer, explain_rows, explain_probability_rows
 
 ROOT = Path(__file__).resolve().parent
 BLUE, LIGHT_BLUE, ORANGE = "#6EA8E0", "#A6CAED", "#E7AB72"
@@ -155,6 +155,21 @@ def load_explainer(expected_hash, method="standard"):
         background = saved["data"].copy()
 
     return make_explainer(model, background, method=method)
+
+
+@st.cache_data(max_entries=64, show_spinner=False)
+def local_explanation(expected_hash, method, profile):
+    """Cache by model, method and entered values, independent of UI language."""
+    model = load_model(expected_hash)
+    rows = pd.DataFrame([[np.nan if value is None else value for value in profile]], columns=FEATURES)
+    if method == "probability":
+        data = load_evidence()[0]
+        training = data.loc[data.partition == "train", FEATURES]
+        values, bases = explain_probability_rows(model, training, rows)
+        return values, bases, "probability"
+    explainer, units = load_explainer(expected_hash, method)
+    values, bases = explain_rows(model, explainer, units, rows)
+    return values, bases, units
 
 
 required = [
@@ -795,16 +810,38 @@ elif page == "Live Prediction":
             )
         )
         st.subheader(t("Why did the model give this answer?", "Local SHAP explanation"))
-        # Stable method keys preserve the selection across language changes.
-        methods = ["standard", "correlation"] if hasattr(model.named_steps["classifier"], "coef_") else ["standard"]
-        method = st.radio(
-            t("How should we explain this prediction?", "SHAP attribution method"),
-            methods,
-            format_func=lambda value: "Standard SHAP" if value == "standard" else "Correlation-aware SHAP",
-            key="local_shap_method",
-            horizontal=True,
-        )
-        if method == "standard":
+        # Three buttons drive ONE waterfall; the percentage view is the default.
+        method_labels = {
+            "probability": "Prediction explained (%)",
+            "standard": "Standard SHAP",
+            "correlation": "Correlation-aware SHAP",
+        }
+        methods = ["probability", "standard"]
+        if hasattr(model.named_steps["classifier"], "coef_"):
+            methods.append("correlation")
+        if st.session_state.get("waterfall_method") not in methods:
+            st.session_state["waterfall_method"] = "probability"
+
+        def choose_waterfall_method(value):
+            st.session_state["waterfall_method"] = value
+
+        for column, option in zip(st.columns(len(methods)), methods):
+            column.button(
+                method_labels[option], key="waterfall_button_" + option,
+                type="primary" if st.session_state["waterfall_method"] == option else "secondary",
+                use_container_width=True, on_click=choose_waterfall_method, args=(option,),
+            )
+        method = st.session_state["waterfall_method"]
+        if method == "probability":
+            st.write(t(
+                "This view explains the probability shown above. It starts from the model’s average predicted probability across training records, then adds or subtracts each measurement’s contribution in percentage points to reach your prediction.",
+                "Permutation SHAP explains disease-present predict_proba with an identity link and independent masking over the 13 original, fitted-imputed features. All training rows form the background; 32 paired permutation cycles (seed 42) estimate the attributions. The sum is checked against the prediction.",
+            ))
+            st.write(t(
+                "This explanation is recalculated on the probability scale, not converted from the log-odds bars. It does not account for relationships between measurements, and individual contributions are estimates.",
+                "These are approximate original-feature probability attributions, not sigmoid-transformed log-odds SHAP. Their baseline is E[P], not sigmoid(E[log-odds]); original-feature masking also differs from aggregating encoded-feature attributions.",
+            ))
+        elif method == "standard":
             st.write(t(
                 "Standard SHAP assigns credit without accounting for relationships between measurements. For this linear model, it reflects how each input contributes through the fitted model relative to the training baseline.",
                 "Interventional SHAP uses independent masking against the training background. Linear contributions reflect coefficients multiplied by deviations from background means, then summed from encoded columns to the 13 source features.",
@@ -820,11 +857,11 @@ elif page == "Live Prediction":
             ))
         st.write(t(
             "Switching methods changes how credit is shared, not the prediction. Neither method identifies causes of disease.",
-            "Both methods explain the same fitted model output with the same training-only background. Attribution is descriptive, not causal.",
+            "All views preserve the same fitted prediction and use training-only background records. Probability and log-odds views explain different scales. Attribution is descriptive, not causal.",
         ))
         with st.spinner(t("Preparing the explanation…", "Computing SHAP attributions…")):
-            explainer, units = load_explainer(evidence["model_sha256"], method)
-            values, bases = explain_rows(model, explainer, units, row)
+            profile = tuple(None if pd.isna(row.at[0, f]) else float(row.at[0, f]) for f in FEATURES)
+            values, bases, units = local_explanation(evidence["model_sha256"], method, profile)
         # Keep method-specific explanation local; prediction state contains only
         # the unchanged class/probability and submitted-record signature.
         result = dict(result, values=values[0], base=float(bases[0]), units=units)
@@ -863,8 +900,10 @@ elif page == "Live Prediction":
                 display_values.append(OPTIONS[feature][value])
             else:
                 display_values.append(f"{value:g}")
+        probability_view = units == "probability"
+        scale = 100.0 if probability_view else 1.0
         explanation = shap.Explanation(
-            values=result["values"], base_values=result["base"],
+            values=result["values"] * scale, base_values=result["base"] * scale,
             data=np.asarray(display_values, dtype=object),
             feature_names=[label(feature) for feature in FEATURES],
         )
@@ -872,14 +911,16 @@ elif page == "Live Prediction":
         fig = plt.gcf()
         fig.set_size_inches(11, 7)
         ax = fig.axes[0]
-        ax.set_title(t("How the measurements contributed to this prediction", "Local grouped SHAP waterfall"), pad=40)
+        ax.set_title(method_labels[method], pad=40)
         ax.set_xlabel(
             t(
-                "Contributions on the model’s internal scale (log-odds)",
-                "Model output and SHAP contributions (" + units + ")",
+                "Predicted probability (%) · arrows show percentage-point changes" if probability_view else "Contributions on the model’s internal scale (log-odds)",
+                "Probability (%) / SHAP contributions (percentage points)" if probability_view else "Model output and SHAP contributions (" + units + ")",
             ),
             labelpad=35,
         )
+        if probability_view:
+            ax.xaxis.set_major_formatter(PercentFormatter(100))
         # Waterfall creates twin axes for baseline/output labels. Keep text
         # readable on the application's dark theme without changing its data.
         for plot_ax in fig.axes:
@@ -896,17 +937,27 @@ elif page == "Live Prediction":
                     line.set_visible(False)
         fig.tight_layout()
         chart(fig)
-        st.write(t(
-            "Start at E[f(X)], the model’s baseline score. Red arrows increase the score toward disease present; blue arrows decrease it toward absent. Together they reach f(x), the score for your inputs. These contributions are log-odds, not percentage-point changes. The probability is displayed above.",
-            "E[f(X)] + Σ grouped SHAP = f(x). For logistic regression these quantities are log-odds; sigmoid(f(x)) recovers disease-present probability. Feature values display submitted values; missing inputs use the fitted imputer.",
-        ))
         total = result["base"] + float(contributions.sum())
-        st.write(
-            t(
-                f"The model starts from a reference score of {result['base']:.3f}. The contributions bring it to {total:.3f} ({result['units']}).",
-                f"Base {result['base']:.6f} + ΣSHAP {contributions.sum():.6f} = output {total:.6f} ({result['units']}).",
+        if probability_view:
+            st.write(t(
+                "Red arrows add percentage points; blue arrows subtract them. E[f(X)] is the average model prediction for training records, and f(x) is your predicted probability. For example, +5 means five percentage points—not a 5% relative increase.",
+                "Waterfall values are scaled by 100: endpoints are probabilities in percent and arrows are percentage-point attributions. E[P] + Σ probability SHAP = P(disease present). Display rounding can produce small apparent discrepancies.",
+            ))
+            st.write(t(
+                f"**Starting probability: {result['base']:.1%}** → combined contribution **{contributions.sum() * 100:+.1f} percentage points** → **your prediction: {total:.1%}**.",
+                f"E[P] = {result['base']:.6f}; ΣSHAP = {contributions.sum():+.6f}; P = {total:.6f}. Additivity verified before display.",
+            ))
+        else:
+            st.write(t(
+                "Start at E[f(X)], the model’s baseline score. Red arrows increase the score toward disease present; blue arrows decrease it toward absent. Together they reach f(x), the score for your inputs. These contributions are log-odds, not percentage-point changes. The probability is displayed above.",
+                "E[f(X)] + Σ grouped SHAP = f(x). For logistic regression these quantities are log-odds; sigmoid(f(x)) recovers disease-present probability. Feature values display submitted values; missing inputs use the fitted imputer.",
+            ))
+            st.write(
+                t(
+                    f"The model starts from a reference score of {result['base']:.3f}. The contributions bring it to {total:.3f} ({result['units']}).",
+                    f"Base {result['base']:.6f} + ΣSHAP {contributions.sum():.6f} = output {total:.6f} ({result['units']}).",
+                )
             )
-        )
         with st.expander(t("Review your inputs", "Submitted feature values")):
             st.dataframe(
                 row.rename(columns={f: label(f) for f in FEATURES}), hide_index=True
@@ -1071,7 +1122,7 @@ else:
         missing = int((~known).sum())
         if missing:
             st.write(t(f"{missing} records had no recorded value and are not included in this description.", f"Excluded missing raw values: n = {missing}."))
-
+    
     st.markdown(
         '<div style="height: 20px;"></div>',
         unsafe_allow_html=True,
