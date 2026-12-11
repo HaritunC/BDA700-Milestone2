@@ -811,14 +811,25 @@ elif page == "Live Prediction":
         )
         st.subheader(t("Why did the model give this answer?", "Local SHAP explanation"))
         # Three buttons drive ONE waterfall; the percentage view is the default.
-        method_labels = {
-            "probability": "Prediction explained (%)",
-            "standard": "Standard SHAP",
-            "correlation": "Correlation-aware SHAP",
+                method_labels = {
+            "probability": t(
+                "Explain the probability (%)",
+                "Probability SHAP",
+            ),
+            "standard": t(
+                "Explain the model score",
+                "Standard SHAP (log-odds)",
+            ),
+            "correlation": t(
+                "Account for related measurements",
+                "Correlation-aware SHAP (log-odds)",
+            ),
         }
+
         methods = ["probability", "standard"]
         if hasattr(model.named_steps["classifier"], "coef_"):
             methods.append("correlation")
+
         if st.session_state.get("waterfall_method") not in methods:
             st.session_state["waterfall_method"] = "probability"
 
@@ -827,10 +838,18 @@ elif page == "Live Prediction":
 
         for column, option in zip(st.columns(len(methods)), methods):
             column.button(
-                method_labels[option], key="waterfall_button_" + option,
-                type="primary" if st.session_state["waterfall_method"] == option else "secondary",
-                use_container_width=True, on_click=choose_waterfall_method, args=(option,),
+                method_labels[option],
+                key="waterfall_button_" + option,
+                type=(
+                    "primary"
+                    if st.session_state["waterfall_method"] == option
+                    else "secondary"
+                ),
+                use_container_width=True,
+                on_click=choose_waterfall_method,
+                args=(option,),
             )
+
         method = st.session_state["waterfall_method"]
         if method == "probability":
             st.write(t(
@@ -1122,7 +1141,7 @@ else:
         missing = int((~known).sum())
         if missing:
             st.write(t(f"{missing} records had no recorded value and are not included in this description.", f"Excluded missing raw values: n = {missing}."))
-    
+
     st.markdown(
         '<div style="height: 20px;"></div>',
         unsafe_allow_html=True,
