@@ -154,11 +154,6 @@ def load_explainer(expected_hash, method="standard"):
     with np.load(ROOT / "results/shap_background.npz") as saved:
         background = saved["data"].copy()
 
-    # Temporary diagnostics.
-    import inspect
-    st.write("Helper file:", inspect.getfile(make_explainer))
-    st.write("Function signature:", str(inspect.signature(make_explainer)))
-
     return make_explainer(model, background, method=method)
 
 
