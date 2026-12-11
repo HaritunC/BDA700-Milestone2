@@ -861,19 +861,27 @@ else:
     # Match each saved SHAP row to its original record before assigning colours.
     vals = pd.read_csv(ROOT / "results/shap_values.csv")
     records = df.loc[vals["row_index"], FEATURES].copy()
-    colour_values = records.astype(object)
-    # Category codes are labels, not a meaningful low-to-high measurement scale.
-    for feature in CATEGORICAL:
-        colour_values[feature] = records[feature].map(OPTIONS[feature])
-    # Classic SHAP summary API: values and records have identical row/column order.
+
+    # Keep SHAP values and feature values in matching row and column order.
     shap_values = vals[FEATURES].to_numpy(dtype=float)
-    X = colour_values.rename(columns={feature: label(feature) for feature in FEATURES})
+
+    # Numeric values allow SHAP to colour the dots.
+    X = records[FEATURES].astype(float).copy()
+    X.columns = [label(feature) for feature in FEATURES]
+
     plt.figure(figsize=(11, 8))
     shap.summary_plot(
-        shap_values, X, show=False,
-        plot_type="dot", max_display=len(FEATURES), plot_size=(11, 8),
+        shap_values,
+        X,
+        show=False,
+        plot_type="dot",
+        max_display=len(FEATURES),
+        plot_size=(11, 8),
         axis_color=TEXT,
-        color_bar_label=t("Numerical measurement value", "Numeric feature value"),
+        color_bar_label=t(
+            "Measurement value / category code",
+            "Feature value / category code",
+        ),
     )
     fig, ax = plt.gcf(), plt.gca()
     ax.set_xlabel("SHAP (" + shap_meta["units"] + ")")
