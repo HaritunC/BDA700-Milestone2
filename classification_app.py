@@ -682,7 +682,7 @@ elif page == "Live Prediction":
             )
             st.session_state[k] = previous if previous is not None else fallback
 
-       inputs = {}
+    inputs = {}
 
     for start in range(0, len(FEATURES), 3):
         cols = st.columns(3)
