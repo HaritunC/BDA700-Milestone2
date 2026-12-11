@@ -888,17 +888,11 @@ elif page == "Live Prediction":
                 if isinstance(text.get_color(), str) and text.get_color() in ["#999999", "gray", "grey", "black", "#000000"]:
                     text.set_color(TEXT)
         for plot_ax in fig.axes:
-            # Turn off vertical gridlines.
-            plot_ax.grid(False, axis="x")
+            plot_ax.grid(False)
 
-            # Remove vertical guides drawn separately by SHAP.
+            # Remove SHAP's dotted guides; keep the dashed baseline/output lines.
             for line in plot_ax.lines:
-                x = np.asarray(line.get_xdata())
-                if (
-                    line.get_linestyle() in (":", "--")
-                    and x.size >= 2
-                    and np.all(x == x[0])
-                ):
+                if line.get_linestyle() == ":":
                     line.set_visible(False)
         fig.tight_layout()
         chart(fig)
