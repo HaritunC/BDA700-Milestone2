@@ -968,7 +968,7 @@ else:
         raw = records[feature].to_numpy(dtype=float)
         contributions = shap_values[:, index]
         known = np.isfinite(raw)
-        st.markdown(f"**{label(feature)}**")
+        st.subheader(label(feature))
         if not plain:
             st.write(f"Mean absolute SHAP: {importance[index]:.3f} {shap_meta['units']}")
         if not known.any():
