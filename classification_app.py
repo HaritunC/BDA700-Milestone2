@@ -869,14 +869,14 @@ else:
     X = records[FEATURES].astype(float).copy()
     X.columns = [label(feature) for feature in FEATURES]
 
-    plt.figure(figsize=(10, 4))
+    plt.figure(figsize=(11, 8))
     shap.summary_plot(
         shap_values,
         X,
         show=False,
         plot_type="dot",
         max_display=len(FEATURES),
-        plot_size=(11, 8),
+        plot_size=(10, 6),
         axis_color=TEXT,
         color_bar_label=t(
             "Measurement value / category code",
