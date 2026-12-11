@@ -873,7 +873,7 @@ elif page == "Live Prediction":
         fig.set_size_inches(11, 7)
         ax = fig.axes[0]
         ax.set_title(t("How the measurements contributed to this prediction", "Local grouped SHAP waterfall"), pad=40)
-                ax.set_xlabel(
+        ax.set_xlabel(
             t(
                 "Contributions on the model’s internal scale (log-odds)",
                 "Model output and SHAP contributions (" + units + ")",
