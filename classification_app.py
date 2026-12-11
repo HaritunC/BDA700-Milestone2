@@ -811,7 +811,7 @@ elif page == "Live Prediction":
         )
         st.subheader(t("Why did the model give this answer?", "Local SHAP explanation"))
         # Three buttons drive ONE waterfall; the percentage view is the default.
-                method_labels = {
+        method_labels = {
             "probability": t(
                 "Explain the probability (%)",
                 "Probability SHAP",
