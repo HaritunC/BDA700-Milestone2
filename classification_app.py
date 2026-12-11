@@ -887,6 +887,8 @@ elif page == "Live Prediction":
             for text in plot_ax.texts:
                 if isinstance(text.get_color(), str) and text.get_color() in ["#999999", "gray", "grey", "black", "#000000"]:
                     text.set_color(TEXT)
+        for plot_ax in fig.axes:
+            plot_ax.grid(False, axis="x")
         fig.tight_layout()
         chart(fig)
         st.write(t(
