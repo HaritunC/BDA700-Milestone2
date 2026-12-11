@@ -908,40 +908,66 @@ else:
         )
     )
 
-    # Keep definitions together without introducing a second feature selector.
-    # The order matches the summary plot's mean-absolute-SHAP ranking.
-    with st.expander(t("What do these measurements mean?", "Feature definitions and original UCI codes")):
-        descriptions = {
-            "age": t("Age when the record was collected, in years.", "Age in years."),
-            "sex": t("Sex recorded in this historical dataset.", "Recorded binary sex category."),
-            "cp": t("The recorded chest-pain category. Angina is chest discomfort associated with reduced blood flow to the heart; asymptomatic means no symptoms were recorded in this category.", "Chest-pain classification: typical angina, atypical angina, non-anginal pain, or asymptomatic."),
-            "trestbps": t("Blood pressure measured at rest on hospital admission, in mm Hg.", "Resting blood pressure on admission (mm Hg)."),
-            "chol": t("Cholesterol measured in a blood sample, in mg/dL.", "Serum cholesterol concentration (mg/dL)."),
-            "fbs": t("Whether blood sugar after fasting was above 120 mg/dL. This is a yes/no indicator, not the actual blood-sugar measurement.", "Indicator for fasting blood glucose > 120 mg/dL."),
-            "restecg": t("The result of an ECG: a recording of the heart’s electrical activity at rest. ST–T refers to parts of the tracing; ventricular hypertrophy refers to thickening of the left pumping chamber’s muscle.", "Resting ECG classification; ST–T abnormality or probable/definite left ventricular hypertrophy by Estes’ criteria."),
-            "thalach": t("The highest heart rate reached during the exercise test, in beats per minute.", "Maximum heart rate achieved during exercise (beats/min)."),
-            "exang": t("Whether angina (chest discomfort) occurred during exercise.", "Exercise-induced angina indicator."),
-            "oldpeak": t("How far the ST portion of the heart’s electrical tracing was depressed during exercise compared with rest.", "Exercise-induced ST depression relative to rest, in the recorded dataset units."),
-            "slope": t("Whether the ST portion of the heart tracing sloped upward, stayed flat, or sloped downward at peak exercise.", "Slope of the ST segment at peak exercise."),
-            "ca": t("The number of major blood vessels coloured in the fluoroscopy imaging test (0–3). This is not a count of blocked vessels.", "Number of major vessels (0–3) coloured by fluoroscopy."),
-            "thal": t("The recorded thallium stress-test category. A fixed defect persists between stress and rest; a reversible defect improves at rest.", "Thallium stress-test result: normal, fixed perfusion defect, or reversible perfusion defect."),
-        }
-        order = np.argsort(-np.abs(shap_values).mean(axis=0), kind="stable")
-        guide = []
-        for index in order:
-            feature = FEATURES[index]
-            codes = (
-                "; ".join(f"{code} = {meaning}" for code, meaning in OPTIONS[feature].items())
-                if feature in CATEGORICAL else t("Numerical measurement", "Numeric feature")
-            )
-            guide.append({
-                t("Measurement", "Feature"): label(feature),
-                t("What it means", "Definition"): descriptions[feature],
-                t("Values / category codes", "Original coding"): codes,
-            })
-        st.table(pd.DataFrame(guide))
-        st.markdown("[Original UCI Cleveland variable documentation](https://archive.ics.uci.edu/dataset/45/heart+disease)")
+    # Interpret the plotted records, not generic clinical expectations.
+    # Positional arrays keep saved SHAP rows aligned with their source records.
+    with st.expander(t("What patterns does this chart show?", "Feature-level SHAP patterns")):
+        st.write(t(
+            "These descriptions summarize the dots in this chart, in the same order. They describe this model’s contributions relative to its baseline, not causes of disease or advice for changing a measurement. Group averages can hide differences between individual records.",
+            "Descriptive summaries of held-out grouped SHAP, ranked by mean absolute attribution. Group means are not causal effects, significance tests, or changes in predicted probability.",
+        ))
+        st.write(t(
+            "For numerical measurements, we compare the lowest and highest quarters of recorded values (including ties). For categories, we summarize each recorded category. Records missing that measurement are excluded from its summary; their dots remain in the chart.",
+            "Numeric groups use values at or below Q1 and at or above Q3, including ties; categorical groups use original codes. Missing raw values are excluded per feature. Group counts and mean attributions refer only to the explained records.",
+        ))
 
+        def describe_group(name, values):
+            """Report a group's mean direction without implying every dot agrees."""
+            mean = float(np.mean(values))
+            if np.isclose(mean, 0.0, atol=1e-8):
+                direction = t("had an average contribution near zero", "mean attribution approximately zero")
+            elif mean > 0:
+                direction = t("pushed toward disease present on average", "positive mean attribution (toward disease present)")
+            else:
+                direction = t("pushed toward disease absent on average", "negative mean attribution (toward disease absent)")
+            detail = "" if plain else f"; mean SHAP = {mean:+.3f} {shap_meta['units']}"
+            return f"**{name}** ({len(values)} records): {direction}{detail}."
+
+        importance = np.abs(shap_values).mean(axis=0)
+        order = np.argsort(-importance, kind="stable")
+        for rank, index in enumerate(order, start=1):
+            feature = FEATURES[index]
+            raw = records[feature].to_numpy(dtype=float)
+            contributions = shap_values[:, index]
+            known = np.isfinite(raw)
+            st.markdown(f"**{rank}. {label(feature)}**")
+            if not plain:
+                st.write(f"Mean absolute SHAP: {importance[index]:.3f} {shap_meta['units']}")
+            if not known.any():
+                st.write(t("No recorded values are available to describe this row.", "No non-missing raw values available."))
+                continue
+            if feature in CATEGORICAL:
+                for code, category in OPTIONS[feature].items():
+                    mask = known & (raw == code)
+                    if mask.any():
+                        st.markdown(describe_group(category, contributions[mask]))
+                    else:
+                        st.write(t(f"{category}: no test records in this chart.", f"{category} (code {code}): n = 0."))
+            else:
+                q1, q3 = np.quantile(raw[known], [0.25, 0.75])
+                if q1 == q3:
+                    # Sparse/discrete values may share quartile boundaries.
+                    # Exact-value groups avoid presenting overlapping low/high groups.
+                    for value in np.unique(raw[known]):
+                        mask = known & (raw == value)
+                        st.markdown(describe_group(f"{value:g}", contributions[mask]))
+                else:
+                    low = contributions[known & (raw <= q1)]
+                    high = contributions[known & (raw >= q3)]
+                    st.markdown(describe_group(t(f"Lower values (≤ {q1:g})", f"Lower quartile (≤ {q1:g})"), low))
+                    st.markdown(describe_group(t(f"Higher values (≥ {q3:g})", f"Upper quartile (≥ {q3:g})"), high))
+            missing = int((~known).sum())
+            if missing:
+                st.write(t(f"{missing} records had no recorded value and are not included in this description.", f"Excluded missing raw values: n = {missing}."))
 
     st.subheader(
         t("How predictions change with a measurement", "Partial dependence plot (PDP)")
