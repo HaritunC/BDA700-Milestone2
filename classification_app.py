@@ -932,16 +932,16 @@ else:
         "oldpeak": "ST depression", "slope": "ST slope",
         "ca": "Vessel count", "thal": "Stress-test result",
     }
-    # Four buttons per row avoid a wide selector or another dropdown.
-    for start in range(0, len(ordered_features), 4):
-        columns = st.columns(4)
-        for column, feature in zip(columns, ordered_features[start:start + 4]):
+     # Five buttons per row.
+    for start in range(0, len(ordered_features), 5):
+        columns = st.columns(5)
+        for column, feature in zip(columns, ordered_features[start:start + 5]):
             column.button(
                 short_labels[feature],
                 key="summary_button_" + feature,
                 help=label(feature),
                 type="primary" if st.session_state["summary_measurement"] == feature else "secondary",
-                use_container_width=True,
+                use_container_width=False,
                 on_click=select_summary_measurement,
                 args=(feature,),
             )
