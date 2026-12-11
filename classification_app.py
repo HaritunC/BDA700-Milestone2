@@ -873,7 +873,13 @@ elif page == "Live Prediction":
         fig.set_size_inches(11, 7)
         ax = fig.axes[0]
         ax.set_title(t("How the measurements contributed to this prediction", "Local grouped SHAP waterfall"), pad=40)
-        ax.set_xlabel(t("Contributions on the model’s internal scale (log-odds)", "Model output and SHAP contributions (" + units + ")"))
+                ax.set_xlabel(
+            t(
+                "Contributions on the model’s internal scale (log-odds)",
+                "Model output and SHAP contributions (" + units + ")",
+            ),
+            labelpad=35,
+        )
         # Waterfall creates twin axes for baseline/output labels. Keep text
         # readable on the application's dark theme without changing its data.
         for plot_ax in fig.axes:
