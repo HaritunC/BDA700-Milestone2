@@ -951,6 +951,11 @@ else:
         curve.set_markersize(8)
         ax.set_xticks(np.arange(len(categories)))
         ax.set_xticklabels([OPTIONS[feat].get(v, str(v)) for v in categories], rotation=20, ha="right")
+    for plot_ax in fig.axes:
+        for bar in plot_ax.patches:
+            bar.set_facecolor(ORANGE)
+            bar.set_edgecolor(ORANGE)
+            bar.set_alpha(0.55)
     ax.set_title(label(feat) + " and predicted disease presence", pad=35)
     ax.set_xlabel(label(feat))
     ax.set_ylabel(t("Average predicted probability of disease present", "Partial dependence: P(disease present)"))
