@@ -852,12 +852,6 @@ else:
     st.subheader(
         t("How measurements influenced individual predictions", "SHAP beeswarm summary")
     )
-    st.write(
-        t(
-            "Each dot represents one test record. Dots to the right push the model toward disease present; dots to the left push toward absent. Measurements are ordered by their average influence. Blue means a lower numerical value and red means a higher one; grey indicates a category or a missing value.",
-            "Grouped SHAP values for held-out records, ordered by mean absolute SHAP. Colour represents raw numeric feature values; categorical and missing values are grey. One-hot contributions are summed to their source measurement.",
-        )
-    )
     # Match each saved SHAP row to its original record before assigning colours.
     vals = pd.read_csv(ROOT / "results/shap_values.csv")
     records = df.loc[vals["row_index"], FEATURES].copy()
@@ -885,11 +879,69 @@ else:
     )
     fig, ax = plt.gcf(), plt.gca()
     plt.gca().grid(False, axis="x")
-    ax.set_xlabel("SHAP (" + shap_meta["units"] + ")")
+    ax.set_xlabel(
+        t(
+            "Contribution toward disease absent (−) or present (+)",
+            "SHAP value (" + shap_meta["units"] + ")",
+        )
+    )
     ax.tick_params(axis="both", labelsize=12)
     fig.tight_layout()
     chart(fig)
-    shap_note()
+    st.subheader(t("How to read this chart", "Interpreting the SHAP summary"))
+    st.write(
+        t(
+            "Each dot shows how one measurement contributes to one test record’s prediction compared with the model’s baseline. Dots to the right push toward disease present; dots to the left push toward absent. Measurements with larger average contributions appear higher in the chart. These values use the model’s internal scale, not percentage points.",
+            "Each dot is a held-out record’s grouped SHAP attribution relative to the training-background expected output. Rows are ranked by mean absolute SHAP. Positive values increase the disease-present output; negative values decrease it. For logistic regression, contributions add in log-odds, not probability.",
+        )
+    )
+    st.write(
+        t(
+            "Blue means a lower measurement value or category code; pink/red means a higher one. Grey indicates a missing recorded value. Category codes are labels: higher codes do not necessarily mean more severe disease. Colours describe the input; left or right shows its contribution to the prediction.",
+            "Colour encodes raw feature values or original UCI category codes; missing raw values are grey. Codes are not a common severity scale. One-hot attributions are summed to source features; colour is not the attribution sign.",
+        )
+    )
+    st.write(
+        t(
+            "SHAP explains the model’s behaviour, not the causes of disease. Related measurements may receive different shares of credit under other explanation methods.",
+            "Interventional SHAP uses a training-only background and independent masking; it does not model predictor correlations or establish causality.",
+        )
+    )
+
+    # Keep definitions together without introducing a second feature selector.
+    # The order matches the summary plot's mean-absolute-SHAP ranking.
+    with st.expander(t("What do these measurements mean?", "Feature definitions and original UCI codes")):
+        descriptions = {
+            "age": t("Age when the record was collected, in years.", "Age in years."),
+            "sex": t("Sex recorded in this historical dataset.", "Recorded binary sex category."),
+            "cp": t("The recorded chest-pain category. Angina is chest discomfort associated with reduced blood flow to the heart; asymptomatic means no symptoms were recorded in this category.", "Chest-pain classification: typical angina, atypical angina, non-anginal pain, or asymptomatic."),
+            "trestbps": t("Blood pressure measured at rest on hospital admission, in mm Hg.", "Resting blood pressure on admission (mm Hg)."),
+            "chol": t("Cholesterol measured in a blood sample, in mg/dL.", "Serum cholesterol concentration (mg/dL)."),
+            "fbs": t("Whether blood sugar after fasting was above 120 mg/dL. This is a yes/no indicator, not the actual blood-sugar measurement.", "Indicator for fasting blood glucose > 120 mg/dL."),
+            "restecg": t("The result of an ECG: a recording of the heart’s electrical activity at rest. ST–T refers to parts of the tracing; ventricular hypertrophy refers to thickening of the left pumping chamber’s muscle.", "Resting ECG classification; ST–T abnormality or probable/definite left ventricular hypertrophy by Estes’ criteria."),
+            "thalach": t("The highest heart rate reached during the exercise test, in beats per minute.", "Maximum heart rate achieved during exercise (beats/min)."),
+            "exang": t("Whether angina (chest discomfort) occurred during exercise.", "Exercise-induced angina indicator."),
+            "oldpeak": t("How far the ST portion of the heart’s electrical tracing was depressed during exercise compared with rest.", "Exercise-induced ST depression relative to rest, in the recorded dataset units."),
+            "slope": t("Whether the ST portion of the heart tracing sloped upward, stayed flat, or sloped downward at peak exercise.", "Slope of the ST segment at peak exercise."),
+            "ca": t("The number of major blood vessels coloured in the fluoroscopy imaging test (0–3). This is not a count of blocked vessels.", "Number of major vessels (0–3) coloured by fluoroscopy."),
+            "thal": t("The recorded thallium stress-test category. A fixed defect persists between stress and rest; a reversible defect improves at rest.", "Thallium stress-test result: normal, fixed perfusion defect, or reversible perfusion defect."),
+        }
+        order = np.argsort(-np.abs(shap_values).mean(axis=0), kind="stable")
+        guide = []
+        for index in order:
+            feature = FEATURES[index]
+            codes = (
+                "; ".join(f"{code} = {meaning}" for code, meaning in OPTIONS[feature].items())
+                if feature in CATEGORICAL else t("Numerical measurement", "Numeric feature")
+            )
+            guide.append({
+                t("Measurement", "Feature"): label(feature),
+                t("What it means", "Definition"): descriptions[feature],
+                t("Values / category codes", "Original coding"): codes,
+            })
+        st.table(pd.DataFrame(guide))
+        st.markdown("[Original UCI Cleveland variable documentation](https://archive.ics.uci.edu/dataset/45/heart+disease)")
+
 
     st.subheader(
         t("How predictions change with a measurement", "Partial dependence plot (PDP)")
@@ -899,7 +951,7 @@ else:
     )
     st.write(
         t(
-            "For each value shown, we give every training record that value, keep its other measurements unchanged, and average the model’s predictions. The model is not retrained.",
+            "This chart shows how the model’s average prediction changes across values of the selected measurement. At each point, we set that measurement to the same value for every training record, leave all other measurements unchanged, and average the predicted probabilities. The model is not retrained.",
             "One-way brute-force partial dependence of disease-present probability, averaged over training records using the saved preprocessing and classifier pipeline.",
         )
     )
