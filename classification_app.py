@@ -1002,10 +1002,6 @@ else:
         '<div style="height: 20px;"></div>',
         unsafe_allow_html=True,
     )
-
-    st.subheader(
-        t("How predictions change with a measurement", "Partial dependence plot (PDP)")
-    )
     st.subheader(
         t("How predictions change with a measurement", "Partial dependence plot (PDP)")
     )
