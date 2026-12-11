@@ -198,7 +198,12 @@ st.markdown(
     unsafe_allow_html=True,
 )
 st.sidebar.markdown("**" + t("Model used", "Selected model") + "**")
-st.sidebar.write(evidence["selected_model"])
+st.sidebar.markdown(
+    f'<p style="font-size: 22px; font-weight: 600;">'
+    f'{evidence["selected_model"]}'
+    '</p>',
+    unsafe_allow_html=True,
+)
 st.sidebar.write(
     t(
         "303 records from Cleveland · 13 measurements per record",
@@ -908,66 +913,89 @@ else:
         )
     )
 
-    # Interpret the plotted records, not generic clinical expectations.
-    # Positional arrays keep saved SHAP rows aligned with their source records.
-    with st.expander(t("What patterns does this chart show?", "Feature-level SHAP patterns")):
-        st.write(t(
-            "These descriptions summarize the dots in this chart, in the same order. They describe this model’s contributions relative to its baseline, not causes of disease or advice for changing a measurement. Group averages can hide differences between individual records.",
-            "Descriptive summaries of held-out grouped SHAP, ranked by mean absolute attribution. Group means are not causal effects, significance tests, or changes in predicted probability.",
-        ))
-        st.write(t(
-            "For numerical measurements, we compare the lowest and highest quarters of recorded values (including ties). For categories, we summarize each recorded category. Records missing that measurement are excluded from its summary; their dots remain in the chart.",
-            "Numeric groups use values at or below Q1 and at or above Q3, including ties; categorical groups use original codes. Missing raw values are excluded per feature. Group counts and mean attributions refer only to the explained records.",
-        ))
+    st.subheader(t("Select a measurement to explain", "Explore a feature’s SHAP pattern"))
+    # Persistent source-feature keys keep selection stable across language changes.
+    importance = np.abs(shap_values).mean(axis=0)
+    order = np.argsort(-importance, kind="stable")
+    ordered_features = [FEATURES[index] for index in order]
+    if st.session_state.get("summary_measurement") not in FEATURES:
+        st.session_state["summary_measurement"] = ordered_features[0]
 
-        def describe_group(name, values):
-            """Report a group's mean direction without implying every dot agrees."""
-            mean = float(np.mean(values))
-            if np.isclose(mean, 0.0, atol=1e-8):
-                direction = t("had an average contribution near zero", "mean attribution approximately zero")
-            elif mean > 0:
-                direction = t("pushed toward disease present on average", "positive mean attribution (toward disease present)")
-            else:
-                direction = t("pushed toward disease absent on average", "negative mean attribution (toward disease absent)")
-            detail = "" if plain else f"; mean SHAP = {mean:+.3f} {shap_meta['units']}"
-            return f"**{name}** ({len(values)} records): {direction}{detail}."
+    def select_summary_measurement(feature):
+        st.session_state["summary_measurement"] = feature
 
-        importance = np.abs(shap_values).mean(axis=0)
-        order = np.argsort(-importance, kind="stable")
-        for rank, index in enumerate(order, start=1):
-            feature = FEATURES[index]
-            raw = records[feature].to_numpy(dtype=float)
-            contributions = shap_values[:, index]
-            known = np.isfinite(raw)
-            st.markdown(f"**{rank}. {label(feature)}**")
-            if not plain:
-                st.write(f"Mean absolute SHAP: {importance[index]:.3f} {shap_meta['units']}")
-            if not known.any():
-                st.write(t("No recorded values are available to describe this row.", "No non-missing raw values available."))
-                continue
-            if feature in CATEGORICAL:
-                for code, category in OPTIONS[feature].items():
-                    mask = known & (raw == code)
-                    if mask.any():
-                        st.markdown(describe_group(category, contributions[mask]))
-                    else:
-                        st.write(t(f"{category}: no test records in this chart.", f"{category} (code {code}): n = 0."))
-            else:
-                q1, q3 = np.quantile(raw[known], [0.25, 0.75])
-                if q1 == q3:
-                    # Sparse/discrete values may share quartile boundaries.
-                    # Exact-value groups avoid presenting overlapping low/high groups.
-                    for value in np.unique(raw[known]):
-                        mask = known & (raw == value)
-                        st.markdown(describe_group(f"{value:g}", contributions[mask]))
+    short_labels = {
+        "age": "Age", "sex": "Sex", "cp": "Chest pain",
+        "trestbps": "Blood pressure", "chol": "Cholesterol",
+        "fbs": "Blood sugar", "restecg": "Resting ECG",
+        "thalach": "Max. heart rate", "exang": "Exercise angina",
+        "oldpeak": "ST depression", "slope": "ST slope",
+        "ca": "Vessel count", "thal": "Stress-test result",
+    }
+    # Four buttons per row avoid a wide selector or another dropdown.
+    for start in range(0, len(ordered_features), 4):
+        columns = st.columns(4)
+        for column, feature in zip(columns, ordered_features[start:start + 4]):
+            column.button(
+                short_labels[feature],
+                key="summary_button_" + feature,
+                help=label(feature),
+                type="primary" if st.session_state["summary_measurement"] == feature else "secondary",
+                use_container_width=True,
+                on_click=select_summary_measurement,
+                args=(feature,),
+            )
+    st.write(t(
+        "These patterns describe this model, not causes of disease. Numerical summaries compare the lowest and highest quarters of recorded values, including ties; category summaries use each named group. Averages can hide differences between individual records.",
+        "Held-out grouped SHAP: numeric groups use ≤ Q1 and ≥ Q3 (including ties); categorical groups use original codes. Missing raw values are excluded per feature. These are descriptive group means, not causal effects or significance tests.",
+    ))
+
+    def describe_group(name, values):
+        """Report a group's mean direction without implying every dot agrees."""
+        mean = float(np.mean(values))
+        if np.isclose(mean, 0.0, atol=1e-8):
+            direction = t("had an average contribution near zero", "mean attribution approximately zero")
+        elif mean > 0:
+            direction = t("pushed toward disease present on average", "positive mean attribution (toward disease present)")
+        else:
+            direction = t("pushed toward disease absent on average", "negative mean attribution (toward disease absent)")
+        detail = "" if plain else f"; mean SHAP = {mean:+.3f} {shap_meta['units']}"
+        return f"**{name}** ({len(values)} records): {direction}{detail}."
+
+    for index in [FEATURES.index(st.session_state["summary_measurement"])]:
+        feature = FEATURES[index]
+        raw = records[feature].to_numpy(dtype=float)
+        contributions = shap_values[:, index]
+        known = np.isfinite(raw)
+        st.markdown(f"**{label(feature)}**")
+        if not plain:
+            st.write(f"Mean absolute SHAP: {importance[index]:.3f} {shap_meta['units']}")
+        if not known.any():
+            st.write(t("No recorded values are available to describe this row.", "No non-missing raw values available."))
+            continue
+        if feature in CATEGORICAL:
+            for code, category in OPTIONS[feature].items():
+                mask = known & (raw == code)
+                if mask.any():
+                    st.markdown(describe_group(category, contributions[mask]))
                 else:
-                    low = contributions[known & (raw <= q1)]
-                    high = contributions[known & (raw >= q3)]
-                    st.markdown(describe_group(t(f"Lower values (≤ {q1:g})", f"Lower quartile (≤ {q1:g})"), low))
-                    st.markdown(describe_group(t(f"Higher values (≥ {q3:g})", f"Upper quartile (≥ {q3:g})"), high))
-            missing = int((~known).sum())
-            if missing:
-                st.write(t(f"{missing} records had no recorded value and are not included in this description.", f"Excluded missing raw values: n = {missing}."))
+                    st.write(t(f"{category}: no test records in this chart.", f"{category} (code {code}): n = 0."))
+        else:
+            q1, q3 = np.quantile(raw[known], [0.25, 0.75])
+            if q1 == q3:
+                # Sparse/discrete values may share quartile boundaries.
+                # Exact-value groups avoid presenting overlapping low/high groups.
+                for value in np.unique(raw[known]):
+                    mask = known & (raw == value)
+                    st.markdown(describe_group(f"{value:g}", contributions[mask]))
+            else:
+                low = contributions[known & (raw <= q1)]
+                high = contributions[known & (raw >= q3)]
+                st.markdown(describe_group(t(f"Lower values (≤ {q1:g})", f"Lower quartile (≤ {q1:g})"), low))
+                st.markdown(describe_group(t(f"Higher values (≥ {q3:g})", f"Upper quartile (≥ {q3:g})"), high))
+        missing = int((~known).sum())
+        if missing:
+            st.write(t(f"{missing} records had no recorded value and are not included in this description.", f"Excluded missing raw values: n = {missing}."))
 
     st.subheader(
         t("How predictions change with a measurement", "Partial dependence plot (PDP)")
