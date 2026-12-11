@@ -153,6 +153,12 @@ def load_explainer(expected_hash, method="standard"):
     model = load_model(expected_hash)
     with np.load(ROOT / "results/shap_background.npz") as saved:
         background = saved["data"].copy()
+
+    # Temporary diagnostics.
+    import inspect
+    st.write("Helper file:", inspect.getfile(make_explainer))
+    st.write("Function signature:", str(inspect.signature(make_explainer)))
+
     return make_explainer(model, background, method=method)
 
 
@@ -1057,7 +1063,7 @@ else:
         missing = int((~known).sum())
         if missing:
             st.write(t(f"{missing} records had no recorded value and are not included in this description.", f"Excluded missing raw values: n = {missing}."))
-    
+
     st.markdown(
         '<div style="height: 20px;"></div>',
         unsafe_allow_html=True,
