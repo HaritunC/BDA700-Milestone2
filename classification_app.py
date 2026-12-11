@@ -682,48 +682,62 @@ elif page == "Live Prediction":
             )
             st.session_state[k] = previous if previous is not None else fallback
 
-    cols = st.columns(3)
-    inputs = {}
-    for i, feature in enumerate(FEATURES):
-        with cols[i % 3]:
-            if feature in CATEGORICAL:
-                choices = list(OPTIONS[feature]) + ["Unknown"]
-                value = st.selectbox(
-                    label(feature),
-                    choices,
-                    index=choices.index(int(defaults[feature])),
-                    key="input_" + feature,
-                    format_func=lambda v, f=feature: (
-                        "Unknown" if v == "Unknown" else OPTIONS[f][v]
-                    ),
-                )
-                inputs[feature] = np.nan if value == "Unknown" else value
-            else:
-                unknown = st.checkbox(
-                    "Unknown: " + label(feature),
-                    key="unknown_" + feature,
-                    on_change=toggle_unknown,
-                    args=(feature,),
-                )
-                k = "input_" + feature
-                if k not in st.session_state:
-                    st.session_state[k] = (
-                        float(defaults[feature])
-                        if feature == "oldpeak"
-                        else float(round(defaults[feature]))
+       inputs = {}
+
+    for start in range(0, len(FEATURES), 3):
+        cols = st.columns(3)
+
+        for col, feature in zip(cols, FEATURES[start:start + 3]):
+            with col:
+                if feature in CATEGORICAL:
+                    choices = list(OPTIONS[feature]) + ["Unknown"]
+                    value = st.selectbox(
+                        label(feature),
+                        choices,
+                        index=choices.index(int(defaults[feature])),
+                        key="input_" + feature,
+                        format_func=lambda v, f=feature: (
+                            "Unknown" if v == "Unknown" else OPTIONS[f][v]
+                        ),
                     )
-                value = st.number_input(
-                    label(feature),
-                    min_value=float(df[feature].min()),
-                    max_value=float(df[feature].max()),
-                    value=None,
-                    key=k,
-                    step=0.1 if feature == "oldpeak" else 1.0,
-                    format="%.1f" if feature == "oldpeak" else "%.0f",
-                    disabled=unknown,
-                    placeholder="",
-                )
-                inputs[feature] = np.nan if unknown or value is None else value
+                    inputs[feature] = np.nan if value == "Unknown" else value
+
+                else:
+                    # Read the checkbox state before rendering the input.
+                    unknown = st.session_state.get(
+                        "unknown_" + feature, False
+                    )
+                    k = "input_" + feature
+
+                    if k not in st.session_state:
+                        st.session_state[k] = (
+                            float(defaults[feature])
+                            if feature == "oldpeak"
+                            else float(round(defaults[feature]))
+                        )
+
+                    value = st.number_input(
+                        label(feature),
+                        min_value=float(df[feature].min()),
+                        max_value=float(df[feature].max()),
+                        value=None,
+                        key=k,
+                        step=0.1 if feature == "oldpeak" else 1.0,
+                        format="%.1f" if feature == "oldpeak" else "%.0f",
+                        disabled=unknown,
+                        placeholder="",
+                    )
+
+                    unknown = st.checkbox(
+                        "Measurement unavailable",
+                        key="unknown_" + feature,
+                        on_change=toggle_unknown,
+                        args=(feature,),
+                    )
+
+                    inputs[feature] = (
+                        np.nan if unknown or value is None else value
+                    )
     row = pd.DataFrame([inputs], columns=FEATURES)
     signature = row.to_json()
     # Do not show an old explanation for a newly edited profile.
