@@ -4,7 +4,7 @@ BDA700 — Health Analytics, Milestone 2 · Seneca Polytechnic
 **Chris Haritun (111474235) · Lester Li (136759230)**
 
 An educational Streamlit classifier using the original UCI Cleveland cohort.
-Five pages: EDA; Preprocessing; Model & Evaluation; Live Prediction; Insights & Limitations.
+Six pages: EDA; Preprocessing; Model & Evaluation; Live Prediction; Fairness & bias; Insights & Limitations.
 
 ## Start here
 The package already includes a trained model and saved results. You can run the app immediately,
@@ -194,3 +194,12 @@ Section 8 of Cleveland_Model_Development.ipynb regenerates both standard log-odd
 and probability evidence without retraining. Existing log-odds evidence is retained.
 Uploaded update includes ready-to-use probability evidence for the current saved
 model. Preserve the results/ folder when copying files into the repository.
+
+
+## Fairness and bias
+
+Page 05 uses the saved aggregate report in `results/fairness.json`. The deployed app needs no additional packages.
+The representation view includes all 303 records and both partitions. Group performance and fairness measures use the 61 held-out records. Selection means predicting disease. The four-fifths comparison is exploratory.
+The mitigation experiment uses only the 242 training records. It compares the baseline, two weighting strategies and a Fairlearn equal-opportunity constraint over ten repeats of five folds. The experiment leaves the deployed classifier unchanged.
+
+To reproduce the audit locally, install the project requirements and Fairlearn 0.13.0, then run `python fairness_analysis.py` from the project root. Only use the trusted project model. The script overwrites the aggregate report. Review the written interpretations and counts in the Fairness section before publishing any new results, especially after changing the model or data.
