@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 BLUE, LIGHT_BLUE, ORANGE = "#6EA8E0", "#A6CAED", "#E7AB72"
 BG, PANEL, TEXT = "#14181F", "#252A32", "#F0F3F7"
 st.set_page_config(
-    page_title="Beyond prediction: Cardiovascular Risk Assessment using SHAP Explanations", page_icon="🫀", layout="wide"
+    page_title="Heart Disease Explorer", page_icon="🫀", layout="wide"
 )
 # Theme is also saved in .streamlit/config.toml. Scoped CSS enlarges the small
 # widget/expander labels that Streamlit 1.41 does not expose as theme settings.
@@ -228,8 +228,8 @@ except Exception as exc:
     st.error(str(exc))
     st.stop()
 df["Disease status"] = df.target.map({0: "Absent", 1: "Present"})
-st.title("Beyond Prediction")
-st.markdown("### Exploring Heart Disease Predictions with SHAP Explanations")
+st.title("Heart Disease Explorer")
+st.markdown("### Cardiovascular Risk Assessment using SHAP Explanations")
 st.write("BDA700 · Health Analytics · Chris Haritun & Lester Li")
 st.markdown(
     '<div class="notice">'
@@ -285,29 +285,21 @@ def chart(fig, compact=False):
     plt.close(fig)
 
 
-def shap_note():
-    st.write(
-        t(
-            "SHAP compares the model’s answer with a reference based on training records. It describes the model, not the causes of disease. Related measurements may share credit differently under other explanation methods.",
-            "Interventional SHAP uses training-only background data and independent masking. It does not account for predictor correlations or establish causality. One-hot contributions are summed back to source features.",
-        )
-    )
-    if shap_meta["units"] == "log-odds":
-        st.write(
-            t(
-                "SHAP contributions use the model’s internal score, called log-odds—not percentage points. Positive values push toward disease present; negative values push toward absent.",
-                "SHAP units: log-odds of disease present. Base value + summed contributions = decision_function; the sigmoid converts that total to probability.",
-            )
-        )
-
+def notes(simple, technical):
+    """Keep each explanation together as a short list in the selected language."""
+    st.markdown("\n".join("- " + line for line in t(simple, technical)))
 
 if page == "EDA":
     st.header(t("Explore the records", "Explore the cohort"))
-    st.write(
-        t(
-            "These choices only change the charts. They do not change the trained model or its scores.",
-            "These descriptive filters change charts only. They do not retrain the model or change evaluation results.",
-        )
+    notes(
+        [
+            "Choose which records to explore. The charts and counts update together.",
+            "The fitted model and its evaluation stay the same.",
+        ],
+        [
+            "The partition filter updates descriptive summaries and plots only.",
+            "Model parameters and evaluation metrics remain fixed.",
+        ],
     )
     partition = st.selectbox(
         t("Which records would you like to explore?", "Rows to explore"),
@@ -392,11 +384,15 @@ if page == "EDA":
     st.subheader(
         t("Which measurements tend to vary together?", "Numeric feature correlations")
     )
-    st.write(
-        t(
-            "These colours show which measurements tend to change together. They do not show that one causes another.",
-            "Pearson correlations are descriptive associations, not causal evidence.",
-        )
+    notes(
+        [
+            "Values near **+1** mean the two measurements tend to rise together. Near **−1**, they tend to move in opposite directions.",
+            "A value near **0** means little straight-line association. The chart cannot establish cause and effect.",
+        ],
+        [
+            "Pearson correlation ranges from **−1** to **+1**. The sign indicates direction and the magnitude indicates linear association.",
+            "Near-zero correlation can hide nonlinear patterns. Correlation alone cannot establish causality.",
+        ],
     )
     fig, ax = plt.subplots(figsize=(8, 5))
     corr = view[NUMERIC].corr()
@@ -432,25 +428,29 @@ elif page == "Preprocessing":
     st.header(t("How we prepare the data", "From raw values to model inputs"))
     st.markdown(
         t(
-            """1. Group the recorded outcome into **disease absent** or **disease present**.
-2. Keep **20% of records aside** for the final model check.
-3. Learn replacement values for missing measurements from the training records only.
-4. Convert category choices into a format the model can use.
-5. Put numerical measurements on comparable scales for logistic regression. Random Forest does not need this step.
-6. Save these preparation steps together with the trained model.""",
-            """1. Map num = 0 to absent; num = 1–4 to present.
+            """1. Group the original results into **disease absent** (0) and **disease present** (1–4).
+2. Set aside **20%** of the records for a final check, keeping a similar share of disease cases in each set.
+3. Learn replacements from training records only. Use the middle value for numbers and the most common choice for categories.
+4. Give each category its own yes/no column so the model can distinguish the choices.
+5. Put numbers on comparable scales for logistic regression. Random forest can use the original scales.
+6. Save these steps with the model so new records receive the same preparation.""",
+            """1. Binarize the UCI outcome (0 = absent, 1–4 = present).
 2. Reserve a stratified 20% test set.
-3. Fit numeric median / categorical mode imputation within training folds.
-4. One-hot encode categorical features using the original UCI codebook.
-5. Standardize numerical features for logistic regression; leave them unscaled for Random Forest.
-6. Fit and serialize the selected preprocessing/classifier pipeline.""",
+3. Fit median and mode imputers within training folds to prevent validation leakage.
+4. One-hot encode categorical features using the UCI codebook.
+5. Standardize numeric inputs for logistic regression only.
+6. Save the fitted preprocessing and classification pipeline together.""",
         )
     )
-    st.write(
-        t(
-            "The vessel-count measurement (ca) is treated as a number. Missing values receive a training-derived replacement, and logistic regression adjusts its scale.",
-            "ca is a numerical vessel count. It is imputed and scaled with numeric fields for logistic regression.",
-        )
+    notes(
+        [
+            "Vessel count (**ca**) measures how many vessels were visible. We treat it as a number.",
+            "Learning replacements only from training records keeps the final check independent.",
+        ],
+        [
+            "Treat **ca** as a numeric count with median imputation and model-specific scaling.",
+            "Exclude test observations from fitting all preprocessing steps.",
+        ],
     )
     st.subheader(
         t("Where measurements are missing", "Missing values in the original cohort")
@@ -492,11 +492,15 @@ elif page == "Preprocessing":
         ).head(15),
         use_container_width=True,
     )
-    st.write(
-        t(
-            "This shows the steps already learned by the saved model. Selecting another measurement does not train it again.",
-            "The selected model determines whether scaling is applied. The preview does not refit anything.",
-        )
+    notes(
+        [
+            "The preview applies the saved preparation steps to the selected record.",
+            "Choosing another record leaves the model unchanged.",
+        ],
+        [
+            "The preview uses the fitted preprocessing pipeline, including any model-specific scaling.",
+            "Changing rows calls transform without refitting.",
+        ],
     )
     with st.expander(
         t("What do the category codes mean?", "Original categorical codebook")
@@ -513,25 +517,36 @@ elif page == "Preprocessing":
 
 elif page == "Model & Evaluation":
     st.header(t("How we chose and checked the model", "Model selection and evaluation"))
-    st.write(
-        t(
-            "We compared two models using five checks within the training data. We chose the model that was better, on average, at distinguishing records with disease from those without it. We then evaluated it using separate records that were not used to train or select the model.",
-            "Two prespecified models were compared on identical five-fold training splits. Highest mean validation ROC-AUC determined selection; the test set was reserved for final evaluation.",
-        )
+    notes(
+        [
+            "We compared two models using the same five groups of training records.",
+            "Each group took a turn as the check while the model learned from the other four.",
+            "We chose the model with the highest average ranking score and saved the test records for the final check.",
+        ],
+        [
+            "Compare both candidates on identical five-fold splits of the training set.",
+            "Select the highest mean validation ROC-AUC.",
+            "Reserve the held-out test set for final evaluation.",
+        ],
     )
     st.subheader(t("What does ROC-AUC tell us?", "Primary selection metric: ROC-AUC"))
-    st.write(
-        t(
-            "ROC-AUC measures how well the model ranks records with disease above records without disease. A score of 0.5 is chance-level ranking; 1.0 is perfect ranking. It is not the percentage of correct predictions.",
-            "ROC-AUC measures discrimination across classification thresholds. It is the probability that a randomly chosen positive record ranks above a randomly chosen negative record (with ties counted half). It does not measure calibration.",
-        )
+    notes(
+        [
+            "Imagine picking one record with disease and one without. How often does the model give the higher score to the record with disease? A tie counts as half.",
+            "**0.5** is chance-level ranking. **1.0** means every pair is ranked correctly.",
+            "This lets us compare models before choosing a cutoff for a yes/no answer.",
+        ],
+        [
+            "ROC-AUC measures discrimination across thresholds. It estimates the proportion of positive–negative pairs correctly ordered, with half credit for ties.",
+            "**0.5** indicates chance discrimination and **1.0** perfect separation. ROC-AUC does not measure probability calibration.",
+        ],
     )
     st.write(
         "**" + t("Model chosen: ", "Selected model: ") + evidence["selected_model"]
     )
     st.subheader(
         t(
-            "1 · Compare the five cross validated learning checks",
+            "1 · Compare the models across five checks",
             "1 · Training-set cross-validation",
         )
     )
@@ -554,11 +569,15 @@ elif page == "Model & Evaluation":
         t("Correct classifications (accuracy)", "Mean accuracy"),
     ]
     st.table(display.set_index("Model").round(3))
-    st.write(
-        t(
-            "Each model was checked on five different portions of the training data. We show its average score and how much the scores varied. That variation is not a guaranteed range for future results, and a small score difference does not prove one model is better.",
-            "Means and sample standard deviations across folds. Fold standard deviations are not confidence intervals; a small difference is not proof of superiority.",
-        )
+    notes(
+        [
+            "Each column shows an average across five checks, except **SD**, which shows how much the ranking score varied.",
+            "A smaller SD means more consistent scores across these checks. A small lead may disappear on other records.",
+        ],
+        [
+            "Report fold means and the sample standard deviation of ROC-AUC.",
+            "Fold SD describes dispersion. It cannot serve as a confidence interval or establish superiority.",
+        ],
     )
     candidate = st.selectbox(
         t("Choose a model to inspect", "Inspect candidate"),
@@ -616,17 +635,21 @@ elif page == "Model & Evaluation":
     st.subheader(
         t("2 · Final check on records kept aside", "2 · Held-out test evaluation")
     )
-    st.write(
-        t(
-            f"The model learned from {evidence['train_rows']} records and was checked on {evidence['test_rows']} separate records. We focus on finding disease-present cases. The final check did not choose the model.",
-            f"{evidence['train_rows']} training records · {evidence['test_rows']} test records · positive class = disease present. The test set did not select the model.",
-        )
+    notes(
+        [
+            f"The model learned from **{evidence['train_rows']} records**. We checked it on **{evidence['test_rows']} separate records**.",
+            "The final check asks how well the model identified recorded disease.",
+        ],
+        [
+            f"Training n = {evidence['train_rows']}. Held-out test n = {evidence['test_rows']}.",
+            "Positive class = recorded disease presence. Test records were excluded from selection.",
+        ],
     )
     metric_names = {
-        "accuracy": "Overall correct predictions",
-        "precision": "Of those predicted to have disease, how many did?",
-        "recall": "Of those with disease, how many were detected?",
-        "f1": "Detection and prediction quality",
+        "accuracy": "Share of correct predictions",
+        "precision": "Predicted cases confirmed",
+        "recall": "Share of actual cases detected",
+        "f1": "Balance of precision and recall (F1)",
         "roc_auc": "Ranking score (ROC-AUC)",
     }
     for keys in [["accuracy", "precision", "recall"], ["f1", "roc_auc"]]:
@@ -647,6 +670,19 @@ elif page == "Model & Evaluation":
                 ),
                 formatted_value,
             )
+    notes(
+        [
+            "**Accuracy** counts correct answers among all records.",
+            "**Precision** asks how many predicted cases had disease. **Recall** asks how many actual cases the model detected.",
+            "**F1** combines precision and recall. A low value for either pulls the score down.",
+            "**ROC-AUC** measures how well the model ranks cases across possible cutoffs. F1 and ROC-AUC use a 0–1 scale.",
+        ],
+        [
+            "**Accuracy** = (TP + TN) / total. **Precision** = TP / (TP + FP). **Recall** = TP / (TP + FN).",
+            "**F1** is the harmonic mean of precision and recall. **ROC-AUC** summarizes discrimination across thresholds.",
+            "Accuracy, precision and recall appear as percentages. F1 and ROC-AUC use a 0–1 scale.",
+        ],
+    )
     left, right = st.columns(2)
     with left:
         # Evidence is stored [absent,present]; reverse BOTH axes for TP top-left.
@@ -683,29 +719,44 @@ elif page == "Model & Evaluation":
         chart(fig)
     tn, fp = evidence["confusion_matrix"][0]
     fn, tp = evidence["confusion_matrix"][1]
-    st.write(
-        f"**True Positives: {tp}** correctly identified disease-present records \n\n **False Negatives: {fn}** missed disease-present records \n\n **False Positives: {fp}** false alarms \n\n **True Negatives: {tn}** correctly identified disease-absent records."
+    notes(
+        [
+            f"**{tp}** cases correctly detected.",
+            f"**{fn}** cases missed.",
+            f"**{fp}** false alarms.",
+            f"**{tn}** records correctly identified as disease absent.",
+        ],
+        [
+            f"**True positives (TP)** {tp}",
+            f"**False negatives (FN)** {fn}",
+            f"**False positives (FP)** {fp}",
+            f"**True negatives (TN)** {tn}",
+        ],
     )
-    st.write(
-        t(
-            "The model predicts “disease present” when its estimated probability is above 50%, and “disease absent” when it is below 50%. We kept this rule unchanged when evaluating the model on the test records.",
-            "The decision rule is the saved classifiers default (approximately a 0.5 disease-probability threshold). No threshold was tuned on test data.",
-        )
+    notes(
+        [
+            "The model uses its usual cutoff of about **50%** to decide whether to flag a case.",
+            "We left this cutoff unchanged during the final check.",
+        ],
+        [
+            "The saved classifier uses its default decision rule (approximately 0.5 probability).",
+            "No threshold tuning used test outcomes.",
+        ],
     )
 
 elif page == "Live Prediction":
     st.header(t("Try a prediction", "Live prediction"))
-    st.write(
-        t(
-            "Enter the measurements below. Starting values are examples based on the learning records—not a real person. Some measurements require clinical tests.",
-            "Enter all 13 features. Defaults are training-derived medians/modes, not a patient record. Several features require clinical testing.",
-        )
-    )
-    st.write(
-        t(
-            "The input limits reflect values in this dataset, not healthy ranges. Select Unknown if a measurement is unavailable; the model will use a replacement learned from the training data.",
-            "Numeric controls use observed cohort ranges as demonstration bounds, not clinical reference ranges. Unknown values are handled by the fitted imputer.",
-        )
+    notes(
+        [
+            "The starting values come from training records and form an example profile. Some measurements require clinical tests.",
+            "Input limits reflect the range in this dataset. They do not define healthy values.",
+            "For missing information, tick **Measurement unavailable** or choose **Unknown**. The model fills the gap using a value learned during training.",
+        ],
+        [
+            "The 13 defaults combine training medians and modes into a synthetic profile.",
+            "Numeric bounds reflect observed cohort ranges and have no clinical interpretation.",
+            "**Measurement unavailable** and **Unknown** pass missing values to the fitted imputer.",
+        ],
     )
 
     # Controls are intentionally outside st.form: checkboxes must rerun immediately
@@ -826,7 +877,7 @@ elif page == "Live Prediction":
         st.write(
             t(
                 "This estimate has not been checked for clinical use and is not a diagnosis.",
-                "Uncalibrated probability estimate; no clinical validation or individual-risk calibration is claimed.",
+                "Probability calibration and clinical validity have not been assessed.",
             )
         )
         st.write(
@@ -847,7 +898,7 @@ elif page == "Live Prediction":
                 "Standard SHAP (log-odds)",
             ),
             "correlation": t(
-                "Account for related measurements",
+                "Explain with correlated measurements",
                 "Correlation-aware SHAP (log-odds)",
             ),
         }
@@ -878,31 +929,49 @@ elif page == "Live Prediction":
 
         method = st.session_state["waterfall_method"]
         if method == "probability":
-            st.write(t(
-                "This view explains the probability shown above. It starts from the model’s average predicted probability across training records, then adds or subtracts each measurement’s contribution in percentage points to reach your prediction.",
-                "Permutation SHAP explains disease-present predict_proba with an identity link and independent masking over the 13 original, fitted-imputed features. All training rows form the background; 32 paired permutation cycles (seed 42) estimate the attributions. The sum is checked against the prediction.",
-            ))
-            st.write(t(
-                "This explanation is recalculated on the probability scale, not converted from the log-odds bars. It does not account for relationships between measurements, and individual contributions are estimates.",
-                "These are approximate original-feature probability attributions, not sigmoid-transformed log-odds SHAP. Their baseline is E[P], not sigmoid(E[log-odds]); original-feature masking also differs from aggregating encoded-feature attributions.",
-            ))
+            notes(
+                [
+                    "This view explains the probability shown above. It starts from the model’s average predicted probability over the background dataset.",
+                    "Each measurement adds or subtracts **percentage points**. Together these changes lead to the displayed probability.",
+                    "SHAP estimates these changes directly on the probability scale and treats measurements independently.",
+                ],
+                [
+                    "Permutation SHAP explains disease-present predict_proba with independent masking and an identity link.",
+                    "The background dataset contains the training rows. The baseline is the mean predicted probability E[P].",
+                    "Estimate contributions for 13 original features after imputation using 32 paired permutation cycles (seed 42). Verify the sum against the prediction.",
+                    "The contributions are calculated directly in probability space. Applying a sigmoid to individual log-odds contributions would give a different result.",
+                ],
+            )
         elif method == "standard":
-            st.write(t(
-                "Standard SHAP assigns credit without accounting for relationships between measurements. For this linear model, it reflects how each input contributes through the fitted model relative to the training baseline.",
-                "Interventional SHAP uses independent masking against the training background. Linear contributions reflect coefficients multiplied by deviations from background means, then summed from encoded columns to the 13 source features.",
-            ))
+            notes(
+                [
+                    "Start with the average model score over the background dataset.",
+                    "Standard SHAP considers each input separately when sharing credit, even when measurements tend to vary together.",
+                    "The score uses **log-odds**. The model converts the final score to the probability shown above.",
+                ],
+                [
+                    "Interventional SHAP uses independent masking with the background dataset.",
+                    "For logistic regression, multiply each encoded deviation from its background mean by its coefficient.",
+                    "Sum encoded contributions by source feature to explain the log-odds score.",
+                ],
+            )
         else:
-            st.write(t(
-                "Correlation-aware SHAP allows measurements that tend to vary together to share credit. Contributions may change, or even switch direction, although the model’s prediction stays the same. This is an approximate alternative explanation, not a more accurate prediction.",
-                "Correlation-dependent LinearExplainer with an Impute masker approximates conditional expectations using training means and covariances. Credit can be shared among correlated inputs, including inputs with zero model coefficients. The transform uses 2,000 sampled permutations (seed 42).",
-            ))
-            st.write(t(
-                "This method simplifies relationships between measurements. Category codes and missing-value replacements make that approximation imperfect, so interpret it as another view of the model.",
-                "The conditional calculation assumes a multivariate Gaussian distribution. Imputed and one-hot features violate that assumption; one-hot covariance is singular and handled internally by SHAP. Summing encoded attributions is not a separately computed conditional game over original features.",
-            ))
+            notes(
+                [
+                    "Measurements that tend to vary together can share credit for the model score.",
+                    "A contribution may change size or direction compared with standard SHAP. The units are still **log-odds**.",
+                    "This method approximates relationships in the background dataset. Categories and missing values make that approximation less certain.",
+                ],
+                [
+                    "Correlation-dependent LinearExplainer uses an Impute masker with background means and covariances (2,000 permutations, seed 42).",
+                    "Correlated inputs can share log-odds contributions, even for zero coefficients.",
+                    "The Gaussian approximation is limited for imputed and one-hot inputs. SHAP handles singular covariance internally.",
+                    "Encoded contributions are grouped after estimation, which differs from conditioning directly on the 13 original features.",
+                ],
+            )
         st.write(t(
-            "Switching methods changes how credit is shared, not the prediction. Neither method identifies causes of disease.",
-            "All views preserve the same fitted prediction and use training-only background records. Probability and log-odds views explain different scales. Attribution is descriptive, not causal.",
+            "**The prediction stays the same in all three views.** The arrows explain the model’s answer. They cannot tell us what caused disease.",
+            "**The fitted prediction is invariant across methods.** Attribution depends on the output scale and masking assumptions. No causal effect is estimated.",
         ))
         with st.spinner(t("Preparing the explanation…", "Computing SHAP attributions…")):
             profile = tuple(None if pd.isna(row.at[0, f]) else float(row.at[0, f]) for f in FEATURES)
@@ -984,19 +1053,32 @@ elif page == "Live Prediction":
         chart(fig)
         total = result["base"] + float(contributions.sum())
         if probability_view:
-            st.write(t(
-                "Red arrows add percentage points; blue arrows subtract them. E[f(X)] is the average model prediction for training records, and f(x) is your predicted probability. For example, +5 means five percentage points—not a 5% relative increase.",
-                "Waterfall values are scaled by 100: endpoints are probabilities in percent and arrows are percentage-point attributions. E[P] + Σ probability SHAP = P(disease present). Display rounding can produce small apparent discrepancies.",
-            ))
+            notes(
+                [
+                    "**E[f(X)]** is the average prediction over the background dataset. **f(x)** is the prediction for this profile.",
+                    "Red arrows add percentage points. Blue arrows subtract them. For example, +5 moves 40% to 45%.",
+                ],
+                [
+                    "The endpoints show probabilities as percentages. Arrows show percentage-point contributions.",
+                    "E[P] + ΣSHAP = P(disease present) before rounding. E[P] averages predictions over the background dataset.",
+                ],
+            )
             st.write(t(
                 f"**Starting probability: {result['base']:.1%}** → combined contribution **{contributions.sum() * 100:+.1f} percentage points** → **your prediction: {total:.1%}**.",
                 f"E[P] = {result['base']:.6f}; ΣSHAP = {contributions.sum():+.6f}; P = {total:.6f}. Additivity verified before display.",
             ))
         else:
-            st.write(t(
-                "Start at E[f(X)], the model’s baseline score. Red arrows increase the score toward disease present; blue arrows decrease it toward absent. Together they reach f(x), the score for your inputs. These contributions are log-odds, not percentage-point changes. The probability is displayed above.",
-                "E[f(X)] + Σ grouped SHAP = f(x). For logistic regression these quantities are log-odds; sigmoid(f(x)) recovers disease-present probability. Feature values display submitted values; missing inputs use the fitted imputer.",
-            ))
+            notes(
+                [
+                    "Start at **E[f(X)]**, the average score over the background dataset.",
+                    "Red arrows raise the score and blue arrows lower it. **f(x)** is the final score in log-odds.",
+                    "The probability appears above the chart.",
+                ],
+                [
+                    "E[f(X)] + Σ grouped SHAP = f(x) on the logistic log-odds scale.",
+                    "The sigmoid of f(x) gives the disease-present probability. Missing inputs use fitted replacements.",
+                ],
+            )
             st.write(
                 t(
                     f"The model starts from a reference score of {result['base']:.3f}. The contributions bring it to {total:.3f} ({result['units']}).",
@@ -1011,25 +1093,27 @@ elif page == "Live Prediction":
 else:
     st.header(
         t(
-            "What the model suggests—and what it cannot tell us",
+            "What the model can and cannot tell us",
             "Insights & limitations",
         )
     )
     gap = comparison.iloc[0].roc_auc_mean - comparison.iloc[1].roc_auc_mean
-    st.write(
-        t(
-            f"{evidence['selected_model']} had the highest average score for ranking records with disease above those without disease. "
-            f"Its score was **{gap:.3f} points higher** than the next model’s on a **0–1 scale**, where higher is better. "
-            "This small lead in our validation checks does not prove it will perform better on new records.",
-            f"{evidence['selected_model']} had the highest mean CV ROC-AUC. The gap was **{gap:.3f} ROC-AUC points**; this does not establish statistically significant superiority.",
-        )
+    notes(
+        [
+            f"**{evidence['selected_model']}** earned the highest average score for ranking records with disease above those without it.",
+            f"Its average ranking score was **{gap:.3f} points higher** than the next model’s on a 0–1 scale. The lead could change with new records.",
+        ],
+        [
+            f"**{evidence['selected_model']}** achieved the highest mean validation ROC-AUC.",
+            f"The difference of **{gap:.3f} ROC-AUC points** does not establish statistical superiority.",
+        ],
     )
     st.subheader(
         t("How measurements influenced individual predictions", "Probability SHAP beeswarm summary")
     )
     st.write(t(
-        "This summary uses the same percentage explanation as the default Live Prediction waterfall. Each dot shows one measurement’s contribution to one test record’s predicted probability.",
-        "Precomputed independent probability Permutation SHAP over held-out records; same original-feature masking, training background and per-record seed as the local probability view.",
+        "This chart shows which measurements mattered most across the test records and how each one contributed to the predicted probability of heart disease.",
+        "The beeswarm ranks global feature importance and shows individual probability SHAP contributions on the held-out test set.",
     ))
     # Match each saved SHAP row to its original record before assigning colours.
     try:
@@ -1073,27 +1157,21 @@ else:
     fig.tight_layout()
     chart(fig)
     st.subheader(t("How to read this chart", "Interpreting the SHAP summary"))
-    st.write(t(
-        f"The starting probability is **{probability_meta['base_value']:.1%}**, the model’s average prediction across training records. It is not the percentage of people with disease.",
-        f"Baseline E[P] = {probability_meta['base_value']:.6f}, computed over {probability_meta['background_rows']} training records. Explained records: {probability_meta['explained_rows']}. This is mean predicted probability, not observed prevalence.",
-    ))
-    st.write(
-        t(
-            "Each dot shows how one measurement changes a test record’s predicted probability relative to the model’s baseline. A dot at +5 adds five percentage points; a dot at −3 subtracts three. For each record, its 13 contributions plus the baseline equal its predicted probability. Measurements with larger average contribution sizes appear higher in the chart.",
-            "Each dot is an approximate original-feature probability SHAP attribution, displayed ×100. E[P] + ΣSHAP = predicted P for each held-out record. Features are ranked by mean absolute probability attribution. Attributions use 32 paired permutation cycles per record; additivity is verified before export.",
-        )
-    )
-    st.write(
-        t(
-            "Blue means a lower measurement value or category code; pink/red means a higher one. Grey indicates a missing recorded value. Category codes are labels: higher codes do not necessarily mean more severe disease. Colours describe the input; left or right shows its contribution to the prediction.",
-            "Colour encodes raw feature values or original UCI category codes; missing raw values are grey. Codes are not a common severity scale. Whole original features are masked together; colour is not the attribution sign.",
-        )
-    )
-    st.write(
-        t(
-            "SHAP explains the model’s behaviour, not the causes of disease. Related measurements may receive different shares of credit under other explanation methods.",
-            "Interventional SHAP uses a training-only background and independent masking; it does not model predictor correlations or establish causality.",
-        )
+    notes(
+        [
+            "**Top to bottom** · Measurements with the largest average contributions, ignoring direction, appear first.",
+            f"**Each dot** · One patient record on that row, drawn from **{len(records)} test records**.",
+            "**Horizontal axis** · Distance from zero shows the size of the contribution in percentage points. **Right (+)** raises the predicted probability. **Left (−)** lowers it.",
+            "**Pink/red** means a higher value or code. **Blue** means a lower one. **Grey** marks missing values.",
+            "Category numbers label choices. A higher code does not imply more severe disease.",
+        ],
+        [
+            f"**Ranking** · Descending mean absolute probability SHAP across {len(records)} held-out observations.",
+            "**Dots** · One contribution per observation per original feature, estimated by permutation with independent masking against the background dataset.",
+            "**X-axis** · SHAP × 100 in percentage points. Positive values (right) raise predicted probability and negative values (left) lower it.",
+            "**Colour** · Blue to pink/red encodes low to high raw values or UCI codes. Grey indicates missingness. Nominal codes have no severity ordering.",
+            "Independent masking does not account for dependence between inputs. Contributions describe the fitted model and cannot establish causation.",
+        ],
     )
 
     st.subheader(t("Select a measurement to explain", "Explore a feature’s SHAP pattern"))
@@ -1128,66 +1206,138 @@ else:
                 on_click=select_summary_measurement,
                 args=(feature,),
             )
-    st.write(t(
-        "These patterns describe this model, not causes of disease. Numerical summaries compare the lowest and highest quarters of recorded values, including ties; category summaries use each named group. Averages can hide differences between individual records.",
-        "Held-out probability SHAP: numeric groups use ≤ Q1 and ≥ Q3 (including ties); categorical groups use original codes. Missing raw values are excluded per feature. Means are in percentage points, not group disease prevalence or causal effects.",
+    # Use the same contributions and ordering as the beeswarm. All numbers
+    # refresh with the saved explanations, including after a model change.
+    feature = st.session_state["summary_measurement"]
+    index = FEATURES.index(feature)
+    rank = ordered_features.index(feature) + 1
+    raw = records[feature].to_numpy(dtype=float)
+    known = np.isfinite(raw)
+    contributions = shap_values[:, index]
+    st.subheader(label(feature))
+    span = f"{contributions.min():+.2f} to {contributions.max():+.2f}"
+    st.markdown(t(
+        f"**Ranked {rank} of {len(FEATURES)}** by average contribution size · **Range** {span} percentage points",
+        f"**Rank {rank}/{len(FEATURES)}** · Mean absolute SHAP **{importance[index]:.2f}** · Range **{span}** (percentage points)",
     ))
 
-    def describe_group(name, values):
-        """Describe the selected feature's mean contribution, not a group rate."""
-        mean = float(np.mean(values))  # already scaled to percentage points
-        if abs(mean) < 0.05:
-            sentence = t(
-                "this measurement’s average contribution was less than 0.05 percentage points from zero",
-                f"mean probability SHAP = {mean:+.3f} percentage points",
-            )
-        elif mean > 0:
-            sentence = t(
-                f"this measurement added **{mean:.1f} percentage points** to the predicted probability on average",
-                f"mean probability SHAP = **{mean:+.3f} percentage points** (toward disease present)",
-            )
+    # Keep named categories separate. In particular, chest pain codes
+    # do not describe a progression in severity. Show each vessel count.
+    groups = []
+    if feature in CATEGORICAL:
+        for code, name in OPTIONS[feature].items():
+            groups.append((t(name, f"{name} (code {code})"), raw == code))
+    elif known.any():
+        q1, q3 = np.quantile(raw[known], [0.25, 0.75])
+        if feature == "ca" or q1 == q3:
+            for value in np.unique(raw[known]):
+                name = f"{value:g}"
+                if feature == "ca":
+                    name += " vessel" if value == 1 else " vessels"
+                groups.append((name, raw == value))
         else:
-            sentence = t(
-                f"this measurement subtracted **{abs(mean):.1f} percentage points** from the predicted probability on average",
-                f"mean probability SHAP = **{mean:+.3f} percentage points** (toward disease absent)",
-            )
-        return f"**{name}** ({len(values)} records): {sentence}."
+            groups = [
+                (t(f"Lower values (≤ {q1:g})", f"≤ Q1 ({q1:g})"), raw <= q1),
+                (t(f"Higher values (≥ {q3:g})", f"≥ Q3 ({q3:g})"), raw >= q3),
+            ]
 
-    for index in [FEATURES.index(st.session_state["summary_measurement"])]:
-        feature = FEATURES[index]
-        raw = records[feature].to_numpy(dtype=float)
-        contributions = shap_values[:, index]
-        known = np.isfinite(raw)
-        st.subheader(label(feature))
-        if not plain:
-            st.write(f"Mean absolute SHAP: {importance[index]:.3f} percentage points")
-        if not known.any():
-            st.write(t("No recorded values are available to describe this row.", "No non-missing raw values available."))
-            continue
-        if feature in CATEGORICAL:
-            for code, category in OPTIONS[feature].items():
-                mask = known & (raw == code)
-                if mask.any():
-                    st.markdown(describe_group(category, contributions[mask]))
-                else:
-                    st.write(t(f"{category}: no test records in this chart.", f"{category} (code {code}): n = 0."))
+    # Choose a meaningful comparison for each measurement. Describe the
+    # direction from the saved means, even if a later model reverses it.
+    focus = {
+        "age": ("Age", "Age"),
+        "sex": ("Recorded sex", "Sex"),
+        "cp": ("Chest pain type", "Chest pain category"),
+        "trestbps": ("Resting blood pressure", "Resting BP"),
+        "chol": ("Cholesterol", "Serum cholesterol"),
+        "fbs": ("The blood sugar indicator", "Fasting glucose indicator"),
+        "restecg": ("The resting heart tracing", "Resting ECG"),
+        "thalach": ("Maximum heart rate", "Peak heart rate"),
+        "exang": ("Chest pain during exercise", "Exercise-induced angina"),
+        "oldpeak": ("The ST change during exercise", "ST depression"),
+        "slope": ("The shape of the ST segment", "Peak ST slope"),
+        "ca": ("Vessel count", "Fluoroscopic vessel count"),
+        "thal": ("The stress-test result", "Thallium test result"),
+    }
+    subject = t(*focus[feature])
+    observed = [(name, float(contributions[mask].mean())) for name, mask in groups if mask.any()]
+    if len(observed) >= 2:
+        low_name, low_mean = min(observed, key=lambda item: item[1])
+        high_name, high_mean = max(observed, key=lambda item: item[1])
+        # Compare mean contributions, never disease rates or individual outcomes.
+        if high_mean - low_mean < 0.01:
+            takeaway = t("The groups shown had nearly identical average contributions.",
+                         "Group mean SHAP values differed by less than 0.01 percentage points.")
+        elif low_mean < 0 < high_mean:
+            takeaway = t(
+                f"{subject} raised the prediction on average for **{high_name}** and lowered it for **{low_name}**.",
+                f"{subject} had the highest mean SHAP for **{high_name}** ({high_mean:+.2f}) and the lowest for **{low_name}** ({low_mean:+.2f} percentage points).",
+            )
         else:
-            q1, q3 = np.quantile(raw[known], [0.25, 0.75])
-            if q1 == q3:
-                # Sparse/discrete values may share quartile boundaries.
-                # Exact-value groups avoid presenting overlapping low/high groups.
-                for value in np.unique(raw[known]):
-                    mask = known & (raw == value)
-                    st.markdown(describe_group(f"{value:g}", contributions[mask]))
-            else:
-                low = contributions[known & (raw <= q1)]
-                high = contributions[known & (raw >= q3)]
-                st.markdown(describe_group(t(f"Lower values (≤ {q1:g})", f"Lower quartile (≤ {q1:g})"), low))
-                st.markdown(describe_group(t(f"Higher values (≥ {q3:g})", f"Upper quartile (≥ {q3:g})"), high))
+            takeaway = t(
+                f"{subject} contributed **{high_mean - low_mean:.2f} percentage points** more on average for **{high_name}** than for **{low_name}**.",
+                f"Mean SHAP difference for {subject} (**{high_name}** minus **{low_name}**) = {high_mean - low_mean:+.2f} percentage points.",
+            )
+        # For the two headline features, check the full pattern before describing it.
+        if feature == "ca" and len(observed) > 1 and all(
+            later[1] > earlier[1] for earlier, later in zip(observed, observed[1:])
+        ):
+            takeaway = t(
+                "Average contributions rose with each additional visible vessel. "
+                f"The shift went from **{low_mean:+.2f}** for **{low_name}** to **{high_mean:+.2f} percentage points** for **{high_name}**.",
+                f"Mean SHAP increased monotonically across observed counts, from **{low_mean:+.2f}** to **{high_mean:+.2f} percentage points**.",
+            )
+        if feature == "cp" and (raw == 4).any() and len(observed) == 4:
+            means = {code: contributions[raw == code].mean() for code in OPTIONS[feature]}
+            if means[4] > 0 and all(means[k] < 0 for k in (1, 2, 3)):
+                takeaway = t(
+                    f"The **asymptomatic** category added **{means[4]:.2f} percentage points** on average. "
+                    "Each of the other three chest pain types lowered the prediction on average.",
+                    f"Mean SHAP was **{means[4]:+.2f} percentage points** for asymptomatic records (code 4) and negative for each of codes 1–3.",
+                )
+        st.write(takeaway)
+
+    # Explain the particular comparison visible on each row without inferring causes.
+    guides = {
+        "age": ("Compare the younger and older records here. This pattern cannot tell us how one person’s health changes with age.", "The age contrast is cross-sectional. It cannot estimate a within-person ageing effect."),
+        "sex": ("These contributions alone cannot tell us whether the model makes more errors for one sex.", "Sex attributions do not measure subgroup error rates."),
+        "cp": ("Asymptomatic means no chest pain was reported. Compare it with each named pain type below.", "Compare asymptomatic (code 4) with each observed symptom category separately."),
+        "trestbps": ("The cutoffs below come from this sample. They are not blood pressure targets.", "The resting BP groups use empirical quartiles, without clinical thresholds."),
+        "chol": ("The dots show how cholesterol contributed alongside other measurements for each record.", "The cholesterol contrast summarizes contributions across profiles with different covariates."),
+        "fbs": ("Yes groups all readings above 120 mg/dL together. The model cannot tell how far above that mark they were.", "The binary threshold discards variation within each glucose group."),
+        "restecg": ("Compare each tracing with the normal group. Check how many records support each average.", "ECG findings are nominal categories. Small cell counts limit comparison with normal ECGs."),
+        "thalach": ("These groups describe the highest heart rate reached during exercise, separate from the resting measurements.", "The contrast uses observed peak exercise heart rates across test records."),
+        "exang": ("Compare records with and without chest pain during exercise. The separate chest pain type row answers a different question.", "Exercise-induced angina is a binary feature distinct from chest pain type."),
+        "oldpeak": ("Compare small and large ST changes. The dots show how much the model’s response varied across records.", "Compare the tails of exercise-induced ST depression using the reported quartile cutoffs."),
+        "slope": ("Compare the flat slope with both upward and downward slopes. The codes describe shapes.", "Compare flat, upsloping and downsloping categories separately. Codes do not measure slope magnitude."),
+        "ca": ("Compare zero visible vessels with each higher count. The averages show how much each count shifted the model’s answer.", "Group by observed vessel count to preserve the contrast between zero and each positive count."),
+        "thal": ("Compare the normal result with fixed and reversible defects separately.", "Contrast fixed and reversible defects separately against normal test results."),
+    }
+    st.write(t(*guides[feature]))
+    st.markdown(t("**Average contribution by group**", "**Mean probability SHAP by group**"))
+    for name, mask in groups:
+        count = int(mask.sum())
+        if count:
+            mean = float(contributions[mask].mean())
+            size = "1 record" if count == 1 else f"{count} records"
+            st.markdown(t(
+                f"- **{name}** ({size}) · **{mean:+.2f}** percentage points",
+                f"- **{name}** (n = {count}) · **{mean:+.3f}** percentage points",
+            ))
+        else:
+            st.write(t(f"{name} has no test records.", f"{name} (n = 0)."))
+    if feature in NUMERIC and feature != "ca" and known.any() and q1 != q3:
+        st.write(t("These groups cover the lowest and highest quarters, including ties. The range above includes the middle records too.",
+                   "Group means include ties at Q1 and Q3. Rank and range use the full test set."))
+    if (~known).any():
         missing = int((~known).sum())
-        if missing:
-            st.write(t(f"{missing} records had no recorded value and are not included in this description.", f"Excluded missing raw values: n = {missing}."))
-    
+        st.write(t(f"Missing values excluded from group averages: {missing}.",
+                   f"Missing raw values excluded from subgroup means (n = {missing})."))
+    if any(0 < mask.sum() < 5 for _, mask in groups):
+        st.write(t("At least one average uses fewer than five records. A single record can heavily influence it.",
+                   "At least one subgroup has n < 5. Interpret its mean cautiously."))
+    st.write(t("These averages describe the model’s predictions. They cannot explain what caused disease.",
+               "Mean contributions are descriptive. They estimate neither prevalence nor causal effects."))
+
     st.markdown(
         '<div style="height: 20px;"></div>',
         unsafe_allow_html=True,
@@ -1198,11 +1348,15 @@ else:
     feat = st.selectbox(
         t("Measurement", "Feature"), FEATURES, format_func=label, key="shap_feature"
     )
-    st.write(
-        t(
-            "This chart shows how the model’s average prediction changes across values of the selected measurement. At each point, we set that measurement to the same value for every training record, leave all other measurements unchanged, and average the predicted probabilities. The model is not retrained.",
-            "One-way brute-force partial dependence of disease-present probability, averaged over training records using the saved preprocessing and classifier pipeline.",
-        )
+    notes(
+        [
+            "We give every training record the same value for the selected measurement and keep its other values unchanged.",
+            "We average the predicted probabilities, then repeat for the next value. The model stays fixed.",
+        ],
+        [
+            "One-way brute-force partial dependence averages disease-present probabilities across training records at each grid value.",
+            "The fitted pipeline stays fixed. Categories and vessel counts use discrete grids. Individual curves are hidden.",
+        ],
     )
     # Use training records for averaging; keep the fitted pipeline unchanged.
     X = df.loc[df["partition"].eq("train"), FEATURES].copy()
@@ -1274,29 +1428,32 @@ else:
     ax.grid(False, axis="y")
     fig.tight_layout()
     chart(fig)
-    st.write(
-        t(
-            "The horizontal dashed line is the model’s average prediction across training records. For numerical measurements, the vertical dashed line marks the average measurement (after filling missing values with the fitted replacement). Category codes have no meaningful average, so their vertical line is omitted. This describes the model, not what would happen if a person changed a measurement; related measurements can create unrealistic combinations.",
-            "SHAP PDP with ICE disabled, model expectation shown, and feature expectation shown for numeric inputs only. Grids span training ranges; vessel counts and categories use discrete values. Correlated predictors can create off-distribution combinations. These are descriptive model probabilities, not causal effects or externally calibrated risk estimates.",
-        )
+    notes(
+        [
+            "**Horizontal line** · Average prediction across the original training records.",
+            "**Vertical line** · Average measurement after filling gaps. Only numbers have this line.",
+            "The bars show where values occur in the training data. Some combinations may be unusual, so the curve cannot tell us what changing a measurement would do to a person.",
+        ],
+        [
+            "The horizontal reference gives the mean training prediction. The vertical reference gives the imputed numeric mean and is omitted for categories.",
+            "The histogram shows the marginal input distribution. Correlated predictors can produce unrealistic combinations during averaging, limiting causal interpretation.",
+        ],
     )
     st.subheader(t("What to keep in mind", "Limitations"))
     st.markdown(
         t(
-            """- These are **303 historical records from one cohort**, not a representative sample of everyone today.
-- A small final test set means scores may change with different records.
-- The model classifies **recorded disease status**, not future disease risk.
-- Some inputs require medical tests. Replacement values cannot recover missing measurements.
-- SHAP explains model behaviour, not what causes disease.
-- We have not established equally good performance across demographic groups.
-- Independent data, probability checks and clinical evaluation would be needed before considering real-world use.""",
-            """- Small historical Cleveland cohort; limited external validity.
-- Small held-out test set and no external validation.
-- Outcome is recorded disease presence, not prospective risk.
+            """- **303 historical records** from Cleveland may differ from people seen elsewhere or today.
+- The final check used a small sample. We have no independent dataset to confirm the results.
+- The model estimates recorded disease presence. It cannot predict future disease or provide a diagnosis.
+- Some inputs require clinical tests. A replacement value cannot recover an unknown measurement.
+- SHAP explains predictions. It cannot identify causes of disease.
+- We have yet to check probability accuracy and compare error rates across demographic groups.""",
+            """- Historical Cleveland cohort (n = 303) with limited representativeness.
+- Small held-out sample and no external validation.
+- Binary recorded disease status with no prospective time horizon.
 - Clinical input requirements and imputation limit interpretation.
-- Interventional SHAP does not model predictor correlations or causality.
-- No calibration study, subgroup fairness assessment or clinical validation.
-- Future work: external validation, calibration and subgroup evaluation.""",
+- Independent masking ignores dependence. Correlation-aware SHAP approximates it. Neither establishes causality.
+- Calibration, subgroup performance and clinical validity remain unevaluated.""",
         )
     )
     st.write(
