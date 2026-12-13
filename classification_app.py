@@ -215,7 +215,7 @@ st.markdown(
 )
 st.sidebar.markdown(
     '<div class="heart-title">Heart Disease<br>Explorer</div>'
-    '<div class="subtitle">Cardiovascular Risk Assessment<br>using SHAP Explanations</div>',
+    '<div class="subtitle">Cardiovascular Risk Assessment<br>using SHAP Explanations<br>and Fairness Analysis</div>',
     unsafe_allow_html=True,
 )
 
@@ -1590,7 +1590,7 @@ function start(i){
  pdf='';svg='';rect(0,0,612,792,'#ffffff');rect(0,0,612,5,teal)
 
 
-txt(44,37,'Heart Disease Explorer',16,true,navy);txt(44,54,'Cardiovascular Risk Assessment using SHAP Explanations',10,false,sub)
+txt(44,37,'Heart Disease Explorer',16,true,navy);txt(44,54,'Cardiovascular Risk Assessment using SHAP Explanations and Fairness Analysis',10,false,sub)
  txt(568,38,rid(r)+'   /   '+(stat?'Statistical':'Plain language'),10,true,teal,1);txt(568,53,stamp,9,false,sub,1)
  rect(44,69,524,1,'#cadbdf');rect(44,745,524,1,'#cadbdf')
  txt(44,763,'UCI Cleveland Heart Disease   /   Educational use only',9,true,sub)
