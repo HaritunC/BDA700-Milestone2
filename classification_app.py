@@ -222,7 +222,7 @@ st.markdown(
 )
 st.sidebar.markdown(
     '<div class="heart-title">Heart Disease<br>Explorer</div>'
-    '<div class="subtitle">Coronary Artery Disease Classification using SHAP Explanations and Fairness Analysis</div>',
+    '<div class="subtitle">Coronary Artery Disease Prediction using SHAP Explanations and Fairness Analysis</div>',
     unsafe_allow_html=True,
 )
 
@@ -1647,7 +1647,7 @@ function start(i){
  pdf='';svg='';rect(0,0,612,792,'#ffffff');rect(0,0,612,5,teal)
 
 
-txt(44,37,'Heart Disease Explorer',16,true,navy);txt(44,54,'Coronary Artery Disease Classification using SHAP Explanations and Fairness Analysis',9,false,sub)
+txt(44,37,'Heart Disease Explorer',16,true,navy);txt(44,54,'Coronary Artery Disease Prediction using SHAP Explanations and Fairness Analysis',9,false,sub)
  txt(375,37,rid(r)+'   /   '+(stat?'Statistical':'Plain language'),10,true,teal,1);txt(568,37,stamp,9,false,sub,1)
  rect(44,69,524,1,'#cadbdf');rect(44,745,524,1,'#cadbdf')
  txt(44,763,'UCI Cleveland Heart Disease   /   Educational use only',9,true,sub)
