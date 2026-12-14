@@ -61,6 +61,13 @@ st.markdown(
 [data-testid="stSidebarUserContent"] {padding:0 24px 20px}
 [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] {gap:16px}
 .heart-title {font:700 36px/1.05 Georgia,"Times New Roman",serif;color:#F2F7F7}
+.cad-intro {display:grid;grid-template-columns:1fr 1.05fr;align-items:center;gap:24px;line-height:1.5}
+.cad-intro .notice {margin:12px 0 0}
+.cad-definition {border-left:1px solid #3c5964;padding-left:24px;color:var(--muted)}
+.cad-definition b,.cad-heading {color:#f3f7fa}
+.cad-heading {font-size:18px;font-weight:650;margin-bottom:5px}
+.cad-definition a {color:var(--sea);white-space:nowrap}
+@media(max-width:1000px){.cad-intro{grid-template-columns:1fr;gap:12px}.cad-definition{border:none;padding:0}}
 .subtitle {margin:10px 0 17px;font:16px/1.45 var(--body);color:var(--muted)}
 .credits,.selected {border-top:1px solid var(--line);padding-top:16px;font:16px/1.41 var(--body)}
 .credits strong {display:block;color:var(--sea);font-size:14px;margin-top:9px}
@@ -215,7 +222,7 @@ st.markdown(
 )
 st.sidebar.markdown(
     '<div class="heart-title">Heart Disease<br>Explorer</div>'
-    '<div class="subtitle">Cardiovascular Risk Assessment<br>using SHAP Explanations<br>and Fairness Analysis</div>',
+    '<div class="subtitle">Coronary Artery Disease Classification using SHAP Explanations and Fairness Analysis</div>',
     unsafe_allow_html=True,
 )
 
@@ -409,10 +416,43 @@ st.sidebar.markdown(
 )
 
 
+# Shared page introductions. Each pair contains the purpose and the visitor action.
+PAGE_INTROS = {
+    PAGES[1]: (
+        ("Discover how we prepare patient records for machine learning.",
+         "Select a measurement to compare its original and processed values, and explore how missing information and categories are handled."),
+        ("Examine the preprocessing pipeline applied before model training.",
+         "Select a numerical feature to inspect its transformation and review the imputation, encoding and scaling procedures."),
+    ),
+    PAGES[2]: (
+        ("Explore how we selected our model and how accurately it identifies disease.",
+         "Compare models, examine prediction errors and adjust the decision cutoff to see how it affects missed cases and false alarms."),
+        ("Examine model selection, validation and held-out test performance.",
+         "Compare cross-validation metrics, inspect model parameters and adjust the classification threshold to explore changes in sensitivity and specificity."),
+    ),
+    PAGES[3]: (
+        ("Generate a prediction for a fictional patient and discover what influenced the result.",
+         "Enter measurements, compare explanation methods, revisit previous predictions or export a detailed PDF report."),
+        ("Generate an individual CAD classification and examine its SHAP contributions.",
+         "Enter predictor values, compare probability, standard and correlation-aware SHAP explanations, revisit previous predictions or export a detailed PDF report."),
+    ),
+    PAGES[5]: (
+        ("Discover which measurements influence predictions most and where the model’s limitations lie.",
+         "Select a measurement beneath the summary chart to explore its influence, or use the dropdown to see how predictions change."),
+        ("Examine global feature importance, individual SHAP contributions and model limitations.",
+         "Explore the SHAP beeswarm summary, select features for interpretation and use the partial dependence plot to examine average model responses."),
+    ),
+}
+
+
 def page_heading(title):
     """Use the same title and educational notice on every page."""
     st.markdown('<div class="kicker">UCI Cleveland / Heart disease</div>', unsafe_allow_html=True)
     st.header(title)
+    # Fairness has five changing introductions inside its own navigation.
+    if page in PAGE_INTROS:
+        purpose, action = t(*PAGE_INTROS[page])
+        st.markdown(f"**{purpose}** {action}")
     show_notice()
 
 
@@ -518,7 +558,24 @@ if page == "EDA":
             "Held-out test set": "Test records",
         }[v] if plain else v),
     )
-    show_notice()
+    # Keep the definition visible alongside the instructions on wide screens.
+    guide = t(
+        "<b>Explore how measurements differ between people with and without recorded coronary artery disease.</b> Choose a set of records, then select a measurement to compare the two groups.",
+        "<b>Compare feature distributions by coronary artery disease (CAD) status.</b> Select a data partition and feature, then adjust the histogram bins for continuous measurements.",
+    )
+    warning = t("For learning only. The model cannot diagnose disease or predict future risk.",
+                "Educational use only. The classifier estimates recorded CAD status and has no clinical or prognostic validation.")
+    question = t("What counts as coronary artery disease (CAD) here?", "How is the CAD target defined?")
+    definition = t(
+        "The Cleveland dataset records CAD as present when an angiogram shows <b>more than 50% narrowing</b> in the diameter of at least one major artery supplying the heart. The model uses 13 measurements to estimate whether that finding was present.",
+        "We use 13 predictors to classify angiographic CAD. We group UCI target codes 1–4 as present and retain 0 as absent. The positive class indicates <b>more than 50% diameter narrowing</b> in at least one major coronary artery.",
+    )
+    st.markdown(
+        f'<div class="cad-intro"><div>{guide}<div class="notice">{warning}</div></div>'
+        f'<div class="cad-definition"><div class="cad-heading">{question}</div>{definition} '
+        '<a href="https://archive.ics.uci.edu/ml/machine-learning-databases/heart-disease/heart-disease.names" target="_blank" rel="noopener">UCI definition ↗</a></div></div>',
+        unsafe_allow_html=True,
+    )
     view = (
         df
         if partition == "Full cohort"
@@ -532,7 +589,7 @@ if page == "EDA":
         int(view["target"].eq(1).sum()),
     )
     cols[2].metric(
-        t("Disease present", "Disease prevalence"),
+        t("Disease present", "CAD prevalence"),
         f"{view['target'].mean():.1%}",
     )
     st.write(t(
@@ -746,12 +803,12 @@ elif page == "Preprocessing":
     )
     notes(
         [
-            "The preview applies the saved preparation steps to the selected record.",
-            "Choosing another record leaves the model unchanged.",
+            "The preview applies the saved preparation steps to the first 15 training records.",
+            "Choosing another measurement leaves the model unchanged.",
         ],
         [
             "The preview uses the fitted preprocessing pipeline, including any model-specific scaling.",
-            "Changing rows calls transform without refitting.",
+            "Changing features calls transform without refitting.",
         ],
     )
     with st.expander(
@@ -820,7 +877,7 @@ elif page == "Model & Evaluation":
     st.table(display.set_index("Model").round(3))
     notes(
         [
-            "Each column shows an average across five checks, except **SD**, which shows how much the ranking score varied.",
+            "The **standard deviation (SD)** shows how much the ranking score varied. The other scores are averages across five checks.",
             "A smaller SD means more consistent scores across these checks. A small lead may disappear on other records.",
         ],
         [
@@ -898,7 +955,7 @@ elif page == "Model & Evaluation":
         "accuracy": "Share of correct predictions",
         "precision": "Predicted cases confirmed",
         "recall": "Share of actual cases detected",
-        "f1": "Balance of precision and recall (F1)",
+        "f1": "Finding cases while limiting false alarms (F1)",
         "roc_auc": "Ranking score (ROC-AUC)",
     }
     for keys in [["accuracy", "precision", "recall"], ["f1", "roc_auc"]]:
@@ -1070,9 +1127,9 @@ elif page == "Live Prediction":
     page_heading(t("Try a prediction", "Live prediction"))
     notes(
         [
-            "The starting values come from training records and form an example profile. Some measurements require clinical tests.",
-            "Use the **?** beside each measurement for help. Input limits reflect this dataset and do not define healthy values.",
-            "For missing information, tick **Measurement unavailable** or choose **Unknown**. The model fills the gap using a value learned during training.",
+            "The starting values form a fictional example. Some measurements require clinical tests.",
+            "Use **?** for help. Input limits reflect this dataset and do not define healthy ranges.",
+            "Tick **Measurement unavailable** or choose **Unknown** to use a replacement learned from the training records.",
         ],
         [
             "The 13 defaults combine training medians and modes into a synthetic profile.",
@@ -1484,7 +1541,7 @@ function render({base,vals,probability,method,score,stat,display,replacements}){
  const $=s=>document.querySelector(s),names=['Age','Sex','Chest pain','Blood pressure','Cholesterol','Blood sugar >120','Resting ECG','Max heart rate','Exercise angina','ST depression','ST slope','Vessel count','Stress test'],sum=a=>a.reduce((s,v)=>s+v,0),sig=x=>1/(1+Math.exp(-x)),pct=x=>(100*x).toFixed(1)+'%',t=(a,b)=>stat?b:a
  const total=base+sum(vals),out=v=>score?v.toFixed(3):pct(v),unit=()=>score?'log-odds':'pp',
  delta=v=>(v<0?'−':'+')+Math.abs(v*(score?1:100)).toFixed(score?3:2)
- $('#intro').textContent=t(['Start with the average prediction over the background dataset. Each step adds or subtracts percentage points until you reach this prediction.','The model combines measurements into a score before converting it to a probability. This view credits each measurement independently.','This view shares credit among related measurements. The steps can change while the final prediction stays the same.'],['Interventional probability SHAP uses 32 paired permutations over 242 background records. Contributions are in percentage points.','Independent linear SHAP sums encoded feature contributions in log-odds relative to the mean background score.','Conditional linear SHAP uses a Gaussian approximation and 2,000 permutations. Encoded contributions are grouped by original feature.'])[mode]
+ $('#intro').textContent=t(['Start at the average prediction across the background dataset, the 242 training records used for comparison. Each step adds or subtracts percentage points.','The model converts its score (log-odds) into a probability. This view credits each measurement independently.','This view shares the model score (log-odds) among related measurements. The steps can change while the final prediction stays the same.'],['Interventional probability SHAP uses 32 paired permutations over 242 background records. Contributions are in percentage points.','Independent linear SHAP sums encoded feature contributions in log-odds relative to the mean background score.','Conditional linear SHAP uses a Gaussian approximation and 2,000 permutations. Encoded contributions are grouped by original feature.'])[mode]
  let rows=vals.map((v,i)=>({v,i})).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)),curr=base,points=[base]
  rows.forEach(o=>{o.from=curr;curr+=o.v;o.to=curr;points.push(curr)})
  let low=Math.min(...points),width=Math.max(.00001,Math.max(...points)-low),pos=x=>13+74*(x-low)/width
@@ -1590,8 +1647,8 @@ function start(i){
  pdf='';svg='';rect(0,0,612,792,'#ffffff');rect(0,0,612,5,teal)
 
 
-txt(44,37,'Heart Disease Explorer',16,true,navy);txt(44,54,'Cardiovascular Risk Assessment using SHAP Explanations and Fairness Analysis',10,false,sub)
- txt(568,38,rid(r)+'   /   '+(stat?'Statistical':'Plain language'),10,true,teal,1);txt(568,53,stamp,9,false,sub,1)
+txt(44,37,'Heart Disease Explorer',16,true,navy);txt(44,54,'Coronary Artery Disease Classification using SHAP Explanations and Fairness Analysis',9,false,sub)
+ txt(375,37,rid(r)+'   /   '+(stat?'Statistical':'Plain language'),10,true,teal,1);txt(568,37,stamp,9,false,sub,1)
  rect(44,69,524,1,'#cadbdf');rect(44,745,524,1,'#cadbdf')
  txt(44,763,'UCI Cleveland Heart Disease   /   Educational use only',9,true,sub)
  txt(568,763,i+'   /   2',10,true,teal,1)
@@ -1600,11 +1657,11 @@ function end(){pages.push(pdf);previews.push('<svg viewBox="0 0 612 792" role="i
 start(1)
 txt(44,107,'Prediction summary',25,true,navy)
 rect(44,125,524,69,light);rect(44,125,4,69,teal)
-for(let [x,title,v] of [[60,'DISEASE PRESENT',pct(r.p)],[216,'PREDICTED CLASS',r.present?'Present':'Absent'],[386,'MODEL',r.model]]){
+for(let [x,title,v] of [[60,'CAD PROBABILITY',pct(r.p)],[216,'PREDICTED CLASS',r.present?'Present':'Absent'],[386,'MODEL',r.model]]){
  txt(x,146,title,9,true,sub);txt(x,177,v,x===60?24:17,true,x===60?teal:navy)
 }
 let side=r.present?'above':'at or below'
-para(219,t('The model estimates a '+pct(r.p)+' probability that heart disease was recorded for this example profile. The estimate falls '+side+' the 50% cutoff, so the model classifies the profile as disease '+(r.present?'present':'absent')+'.',r.model+' estimated a probability of '+pct(r.p)+' for the positive class (recorded disease present). The fitted classifier assigned class '+(r.present?'1 (present)':'0 (absent)')+' using its default 0.50 decision threshold.'))
+para(219,t('The model estimates a '+pct(r.p)+' probability that coronary artery disease (CAD) was recorded for this example profile. The estimate falls '+side+' the 50% cutoff, so the model classifies the profile as disease '+(r.present?'present':'absent')+'.',r.model+' estimated a probability of '+pct(r.p)+' for the positive class (recorded CAD present). The fitted classifier assigned class '+(r.present?'1 (present)':'0 (absent)')+' using its default 0.50 decision threshold.'))
 txt(44,283,'Measurements used',16,true,navy)
 para(303,unknown?'Where a measurement was unavailable, the model used the median for numbers or the most common category in the training data. These values are marked as replacements below.':'All 13 measurements were available for this prediction.',10.5,sub)
 rect(44,337,524,23,navy)
@@ -1623,9 +1680,9 @@ end()
 start(2)
 txt(44,107,'How the model reached its prediction',23,true,navy)
 const method=['Probability SHAP','Standard SHAP','Correlation-aware SHAP'][mode]
-txt(44,131,method+'   /   '+(mode?'Log-odds':'Percentage points'),11,true,teal)
+txt(44,131,method+'   /   '+(mode?t('Model score (log-odds)','Log-odds'):'Percentage points'),11,true,teal)
 let intro=mode?('The model converts a final score of '+out(total)+' to a probability of '+pct(r.p)+'. '+(mode===1?'Standard SHAP treats the inputs independently when assigning each part of the score.':'This method estimates how related inputs share credit. The adjustment is approximate, particularly for categories.')):'The average prediction across the '+r.train+' background records was '+out(base)+'. The measurements together '+(total<base?'lowered':'raised')+' this estimate by '+Math.abs(100*(total-base)).toFixed(1)+' percentage points, giving a final probability of '+pct(r.p)+'.'
-para(152,intro)
+para(152,(stat||mode)?intro:'The model starts at '+out(base)+', its average prediction across the '+r.train+' training records used for comparison. Each step adds or subtracts percentage points to reach '+pct(r.p)+'.',10.5)
 let cur=base,ordered=vals.map((v,i)=>({i,v})).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)),pts=[cur]
 for(let o of ordered){o.a=cur;cur+=o.v;o.b=cur;pts.push(cur)}
 let min=Math.min(...pts),x=v=>232+239*(v-min)/Math.max(1e-9,Math.max(...pts)-min)
@@ -1752,6 +1809,18 @@ aside hr{margin:15px 0}aside .over{margin:12px 0 6px}
 @media(max-width:750px){#fnav{display:flex;flex-wrap:wrap;gap:5px}#fnav button{flex:1 1 29%;font-size:13px}#heading{font-size:21px}.seg{max-width:100%}header small{display:none}}
 
 main#top{margin:0;padding:0 1px 8px;max-width:none;display:flow-root}
+#lead{color:var(--muted);max-width:100%;margin:6px 0 17px;font-size:16px}#lead b{color:white;font-weight:600}
+#tab4 th,#tab4 td:first-child,#parity td:first-child{white-space:normal;text-wrap:balance;line-height:1.32}
+#experiments th,#experiments td,#extra th,#extra td{padding:12px 9px}
+#experiments td:first-child,#extra td:first-child{width:23%}
+#experiments th{vertical-align:bottom}#tab4 select{max-width:100%}
+#tab4 .comparison-row{grid-template-columns:65px minmax(0,1fr) 58px}
+#tab4 .card{min-width:0}#tab4 .comparison-row i{display:block}
+#tab3 .sub{line-height:1.5}#tab3 .note,#tab4 .note{line-height:1.5}
+@media(max-width:1090px){#experiments{min-width:700px}#extra{min-width:570px}#tab4 .grid{grid-template-columns:1fr}}
+@media(max-width:650px){#parity td,#parity th{padding:8px 5px;font-size:13px}.bars{grid-template-columns:60px 1fr}.bars>div>div{white-space:nowrap;font-size:12px}.bars i{max-width:48%}#tab4 select{width:100%}}
+#tab4 .scroll + small {display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.45;margin:9px 0 14px;height:auto}
+
 body{overflow:hidden}#fnav{margin-top:0}
 </style><main id=top><nav aria-label="Fairness sections" id=fnav><button data-j="1" aria-controls="tab1">Representation</button><button data-j="2" aria-controls="tab2">Group performance</button><button data-j="3" aria-controls="tab3">Fairness measures</button><button data-j="4" aria-controls="tab4">Bias mitigation</button><button data-j="5" aria-controls="tab5">Interpretation</button></nav><h2 id=heading></h2><p id=lead></p>
 <div id=tab1>
@@ -1766,9 +1835,9 @@ body{overflow:hidden}#fnav{margin-top:0}
 <div id=shared><div class="row scope"><h3>Compare by</h3><div class=seg id=groups><button>Recorded sex</button><button>Age group</button></div><span class=meta>Held-out test set &nbsp; · &nbsp; 50% cutoff</span></div></div>
 <div id=tab2><div class=strip id=summary></div><div class=overview id=overview></div><section id=errors><div class=row><h2 id=errtitle></h2><label class=legend><input type=checkbox id=ci><span id=cilabel></span></label></div><div class=twocol id=charts></div><p hidden id=cinote></p><div class=insight id=insights></div><div class=note id=caution></div></section><section id=matrices><h2 id=mattitle></h2><p id=matintro></p><div id=matrixlist class=matrices></div><div class=read id=explain aria-live=polite></div></section><section id=metrics><div class=row><h2 id=mettitle></h2><label class=legend><input type=checkbox id=fractions checked>Show counts</label></div><p id=metintro></p><div class=scroll><table id=table></table></div><p id=modeNote></p><details><summary>How are these measures calculated?</summary><div id=definitions></div></details></section></div>
 <div id=tab3><section><h2 id=dp></h2><p id=dptext></p><div class=legend><span class=blue>■ Recorded disease</span><span class=mint>■ Predicted disease</span></div><div id=rates class=bars></div><div class=scroll><table id=parity></table></div><p class=sub>Gaps use percentage points (pp). A gap of 0 and a ratio of 1 mean equal rates. Figures use unrounded values.</p><div id=rule class=note></div></section><section id=odds><h2 id=odtitle></h2><p id=odintro></p><div class=odds><div class=card id=gap></div><div id=odbody></div></div></section><div class=card id=opportunity></div></div>
-<div id=tab4><div class=strip><b>Training experiment only.</b> Each comparison uses 242 training records, with 10 repeats of five-fold cross-validation. The deployed model and the 61 test predictions are unchanged.<br>Only 2 of 18 female disease cases in training fell outside ages 55–64. A smaller overall recall gap cannot tell us whether women across all ages benefited.</div><section><div class=row><h2>Compare training approaches</h2><select id=run aria-label="Validation repeat"><option value=mean>Average of 10 repeats</option></select></div><p>Each method used the same folds. Each record received one prediction from a model that had not trained on it in each repeat. All results below use the 242 training records, with the same folds for every method.</p><div class=scroll><table id=experiments></table></div><small>Recall is the share of recorded cases detected. The gap is the absolute difference in recall by recorded sex. Fractional counts are averages over repeats.</small></section><section><div class=row><h2>How did the gap change?</h2><select id=method aria-label="Comparison method"></select></div><p><span style="color:#84bbf8">■ Baseline</span> &nbsp; <span class=mint id=legend></span></p><div class=grid id=expcharts></div><p id=delta></p><div class=grid><div class=card><h3>Across all 10 repeats</h3><p id=wins></p></div><div class=card><h3>What about age?</h3><p id=age></p></div></div><details><summary>Show the fairness measures</summary><div class=scroll><table id=extra></table></div><p>Selection ratio divides the lowest positive prediction rate by the highest. Equalized odds difference is the larger of the true positive and false positive rate gaps. Ratios closer to one and gaps closer to zero indicate closer agreement. The four-fifths reference for selection rates cannot establish why groups differ.</p></details></section><details><summary>Methods and limitations</summary><p>The baseline reproduces the project’s median and mode imputation, numeric scaling, one-hot encoding and logistic regression. The two weighting approaches give equal total weight to each sex or each combination of sex and outcome, respectively. Weights are calculated inside each training fold.</p><p>Fairlearn 0.13.0 GridSearch used TruePositiveRateParity by recorded sex with 11 grid candidates, grid limit 2 and constraint weight 0.5. It balances classification error and disparity during training. It does not guarantee equal recall on new records. Age was monitored separately.</p><p>Five folds were stratified by sex and outcome for seeds 42–51. Predictions were pooled within each repeat. Gaps were calculated per repeat before averaging. These repeats reuse the same people and are not independent replications. The results describe this sample and cannot establish systematic bias or clinical suitability.</p></details></section><div class=note><b>What the experiment cannot tell us.</b> The constraint compared female and male recall across all ages. It cannot establish whether detection improved for younger women. There were no positive female training cases under 45 to evaluate.</div></div>
+<div id=tab4><div class=strip><b>Training experiment only.</b> Each comparison uses 242 training records, with 10 repeats of five-fold cross-validation. The deployed model and the 61 test predictions are unchanged.<br>Only 2 of 18 female disease cases in training fell outside ages 55–64. A smaller overall recall gap cannot tell us whether women across all ages benefited.</div><p id="ageScope"></p><section><div class=row><h2>Compare training approaches</h2><small style="color:var(--mint);font-weight:600">Average of 10 repeats</small></div><p>Each method used the same folds. Each record received one prediction from a model that had not trained on it in each repeat. All results below use the 242 training records, with the same folds for every method.</p><div class=scroll><table id=experiments></table></div><small>Recall gap = absolute difference in recall by sex, in percentage points (pp).</small></section><section><div class=row><h2>How did the gap change?</h2><select id=method aria-label="Comparison method"></select></div><p><span style="color:#84bbf8">■ Baseline</span> &nbsp; <span class=mint id=legend></span></p><div class=grid id=expcharts></div><p id=delta></p><div class=grid><div class=card><h3>Across all 10 repeats</h3><p id=wins></p></div><div class=card><h3>What about age?</h3><p id=age></p></div></div><details><summary>Show the fairness measures</summary><div class=scroll><table id=extra></table></div><p>Selection ratio divides the lowest positive prediction rate by the highest. Equalized odds difference is the larger of the true positive and false positive rate gaps. Ratios closer to one and gaps closer to zero indicate closer agreement. The four-fifths reference for selection rates cannot establish why groups differ.</p></details></section><details><summary>Methods and limitations</summary><p>The baseline reproduces the project’s median and mode imputation, numeric scaling, one-hot encoding and logistic regression. The two weighting approaches give equal total weight to each sex or each combination of sex and outcome, respectively. Weights are calculated inside each training fold.</p><p>Fairlearn 0.13.0 GridSearch used TruePositiveRateParity by recorded sex with 11 grid candidates, grid limit 2 and constraint weight 0.5. It balances classification error and disparity during training. It does not guarantee equal recall on new records. Age was monitored separately.</p><p>Five folds were stratified by sex and outcome for seeds 42–51. Predictions were pooled within each repeat. Gaps were calculated per repeat before averaging. These repeats reuse the same people and are not independent replications. The results describe this sample and cannot establish systematic bias or clinical suitability.</p></details></section><div class=note><b>What the experiment cannot tell us.</b> The constraint compared female and male recall across all ages. It cannot establish whether detection improved for younger women. There were no positive female training cases under 45 to evaluate.</div></div>
 <div id=tab5><div class=strip><b>Recommendation</b> &nbsp; Retain the original classifier for this educational demonstration. The equal-opportunity experiment reduced the average recall gap but increased the average number of missed cases.</div>
-<div class=grid><div class=card><h3>What changed?</h3><p>The gap narrowed in 9 of 10 repeats. Female recall improved in four and stayed the same in six. Male recall declined in nine. The average number of misses increased from 25.3 to 28.4 per 242 training records.</p></div><div class=card><h3>Who remains difficult to assess?</h3><p>The test set had just one female disease case below age 45, none at 45–54 and one at 65+. A single outcome can give a group a detection rate of 0% or 100%. With no cases, recall is undefined.</p></div></div><section id=limits><h2>What can we conclude?</h2><div class=limits id=limitations></div><details><summary>Data, model and Fairlearn methods</summary><div id=methods></div></details></section><div class=note><b>Before changing the model</b> &nbsp; Decide which errors matter most and how much change is acceptable. Seek independent data with more women with recorded disease outside ages 55–64. Recheck both kinds of errors within the combined groups.</div></div>
+<div class=grid><div class=card><h3>What changed?</h3><p>The gap narrowed in 9 of 10 repeats. Female recall improved in four and stayed the same in six. Male recall declined in nine. The average number of misses increased from 25.3 to 28.4 per 242 training records.</p></div><div class=card><h3>Who remains difficult to assess?</h3><p>The test set had just one female disease case below age 45, none at 45–54 and one at 65+. A single outcome can give a group a detection rate of 0% or 100%. With no cases, recall is undefined.</p></div></div><section id=limits><h2>Limits of the evidence</h2><div class=limits id=limitations></div><details><summary>Data, model and Fairlearn methods</summary><div id=methods></div></details></section><div class=note><b>Before changing the model</b> &nbsp; Decide which errors matter most and how much change is acceptable. Seek independent data with more women with recorded disease outside ages 55–64. Recheck both kinds of errors within the combined groups.</div></div>
 <div class="row footnav"><small id=pagecount></small><button id=next></button></div><footer>Educational analysis only. This model cannot diagnose disease or estimate future risk. &nbsp; <a href="https://archive.ics.uci.edu/dataset/45/heart+disease" target="_blank" rel="noopener">UCI dataset</a></footer></main><script>const D=__REPORT__,$=s=>document.querySelector(s),all=s=>Array.from(document.querySelectorAll(s)),t=(a,b)=>stat?b:a
 let stat=false,age=false,sel=[0,1]
 const pct=x=>x==null?'Unavailable':(100*x).toFixed(1)+'%',pp=x=>x==null?'Unavailable':(100*x).toFixed(1)+' pp',fmt=(k,x)=>x==null?'Unavailable':k==='f1'?x.toFixed(3):pct(x)
@@ -1798,6 +1867,7 @@ toggle('#groups',age)
  $('#odbody').innerHTML='<p><b class=blue>Missed cases &nbsp; '+pp(d.gaps.fnr)+'</b> &nbsp; · &nbsp; <b class=orange>False alarms &nbsp; '+pp(d.gaps.fpr)+'</b></p><p>The larger gap comes from false alarms '+(age?'between ages 65+ and under 45.':'between male and female records.')+' '+t('The observed rates differ in this test set. More records would help establish whether the pattern persists.','Fairlearn’s worst-case difference is '+d.eo.toFixed(3)+' on the 0–1 scale. Zero would mean both observed gaps are zero. This statistic does not test significance.')+'</p>'
  $('#limitations').innerHTML='<div><h3>Evidence from one split</h3><p>These differences warrant investigation. They do not establish systematic bias or prove that the model is fair. A feature’s SHAP importance alone cannot answer either question.</p></div><div><h3>Missing perspectives</h3><p>The data record sex as male or female. Race, income and other socioeconomic circumstances are unavailable. We cannot assess differences along those dimensions.</p></div><div><h3>What to check next</h3><p>Repeat the evaluation on a larger independent sample with enough cases and non-cases in each group. Check whether the same patterns persist before considering changes to the model.</p></div>'
  $('#methods').innerHTML='<p>The saved logistic regression model learned from 242 of 303 Cleveland records. Its preprocessing and decision rule stayed fixed. The 61 test predictions reproduce 26 true positives, 2 false negatives, 6 false positives and 27 true negatives.</p><p>Fairlearn '+D.version+' MetricFrame calculated results separately for recorded sex and age. Each record appears once in each analysis. Age groups use boundaries at 45, 55 and 65 years. The age and sex results describe the same records and must not be added together.</p><p>The optional 95% Wilson intervals describe individual binomial rates under independent sampling. They do not measure uncertainty in the group gaps or account for the training split, selection or representation. This page uses the original 50% cutoff regardless of slider changes in Model Evaluation.</p><p>Source snapshot · <a href="https://github.com/HaritunC/BDA700-Milestone2/tree/b357c9a540ab72e4e99caab260a24e36cfd61cf7">GitHub b357c9a</a> · data/cleveland.csv · classification_model.joblib · results/evaluation.json</p>'
+ labelsB()
 }
 function charts(){
  const intervals=$('#ci').checked
@@ -1846,10 +1916,9 @@ function cohort(i){part=i;heatmap()
  document.querySelectorAll('#cross tbody tr').forEach(r=>[2,4].forEach(k=>{if(+r.cells[k].textContent<=1)r.cells[k].className='few'}))
  $('#totals').innerHTML=makeTable(['Group','Absent','Present','Total','Recorded prevalence'],data.filter(r=>r.breakdown!=='Sex and age').map(r=>[r.group,r.absent,r.present,r.n,pct(r.prevalence)]))
 }
-for(let i=0;i<10;i++)$('#run').add(new Option('Repeat '+(i+1)+' · Seed '+(42+i),42+i))
 means.slice(1).forEach((r,i)=>$('#method').add(new Option(r.method,i+1)));$('#method').value='3'
-function show(){
- let avg=$('#run').value==='mean',data=avg?means:runs.filter(r=>r.seed==$('#run').value),j=+$('#method').value,b=data[0],c=data[j]
+function drawExperiment(){
+ let avg=true,data=means,j=+$('#method').value,b=data[0],c=data[j]
  $('#experiments').innerHTML=makeTable(['Method','Accuracy','Female recall','Male recall','Recall gap','Misses','False alarms'],data.map(r=>[r.method,pct(r.accuracy),pct(r.female_recall),pct(r.male_recall),pp(r.recall_gap),r.misses.toFixed(+avg),r.false_alarms.toFixed(+avg)]))
  $('#experiments tbody').rows[j].className='chosen'
  $('#legend').textContent='■ '+c.method
@@ -1861,7 +1930,7 @@ function show(){
  $('#age').textContent='The age-group equalized odds gap moved from '+pp(b.age_eo_gap)+' to '+pp(c.age_eo_gap)+'. The experiment targeted recorded sex. Improvement for age groups is a separate question.'
  $('#extra').innerHTML=makeTable(['Method','Sex selection ratio','Sex odds gap','Age selection ratio','Age odds gap'],data.map(r=>[r.method,r.sex_selection_ratio.toFixed(3),pp(r.sex_eo_gap),r.age_selection_ratio.toFixed(3),pp(r.age_eo_gap)]))
 }
-document.querySelectorAll('#parts button').forEach((b,i)=>b.onclick=()=>cohort(i));$('#run').onchange=$('#method').onchange=show;show()
+document.querySelectorAll('#parts button').forEach((b,i)=>b.onclick=()=>cohort(i));$('#method').onchange=show
 let page=1,part=0,focusCell=2
 const navs=['Representation','Group performance','Fairness measures','Bias mitigation','Interpretation']
 function heatmap(){
@@ -1908,6 +1977,68 @@ $('#next').onclick=()=>{
  $('#fnav button[aria-pressed=true]').focus({preventScroll:true})
  try {window.frameElement.style.scrollMarginTop='75px';window.frameElement.scrollIntoView({block:'start'})} catch(e){}
 }
+
+const intros=[
+['See how many people in each group had recorded disease.','Switch between training, test and all records, then select a cell to see the counts for that age group and sex.','Examine the distribution of CAD by recorded sex and age.','Choose a partition and select a sex and age combination to inspect its class counts.'],
+['Find out which groups had more missed cases or false alarms.','Choose recorded sex or age group, then select a square in a table to see what the count means.','Compare classification errors on the 61 held-out records.','Group by sex or age, inspect the confusion matrices and turn on confidence intervals to assess uncertainty.'],
+['Compare how often the model predicts disease and how often it makes mistakes.','Choose sex or age, then compare the groups’ prediction rates with their recorded disease rates.','Assess demographic parity, equal opportunity and equalized odds.','Choose a sensitive attribute and compare between-group differences and ratios at the fixed 0.50 threshold.'],
+['We tested ways to narrow the difference in detection rates between women and men.','Choose a training approach below the table to compare it with the Baseline across ten repeats.','Compare weighting and equal opportunity by recorded sex against the Baseline.','Select a method and compare mean results over ten repeats of five-fold cross-validation.'],
+['Decide whether a smaller difference between groups is worth more missed cases.','Compare what changed for women and men, then open the methods below to review the evidence.','Interpret the trade-off between the recall gap and total false negatives.','Review subgroup support and expand the methods to check what the test split can establish.']]
+const names=['Baseline','Balance by sex','Balance by sex and disease status','Equal Opportunity']
+const nameOf=r=>stat?r.method.replace('Equal opportunity','Equal Opportunity'):names[means.findIndex(m=>m.method===r.method)]
+
+const changes=[
+['#tab4 .strip','<b>Training records only.</b> We divided 242 records into five groups. Each group took a turn as the check while the model learned from the other four. We repeated this 10 times with different splits. The live model stayed the same.'],
+['#tab4 section>p','The Baseline uses our usual training method. Each alternative used the same groups of records so we could compare them fairly.'],
+['#tab4 .scroll + small','Recall measures the share of cases detected. We averaged the gap between women and men in percentage points (pp).'],
+['#tab4 details:first-of-type p','The prediction ratio compares the lowest and highest rates of predicting disease. The error gap is the larger difference in missed case rates or false alarm rates. A ratio closer to 1 or a gap closer to 0 means more similar rates.'],
+['#tab4 details:last-of-type p:nth-of-type(1)','The Baseline uses the same preparation and model as the app. The next two methods give groups equal total weight during training, first by sex alone and then by sex and disease status together.'],
+['#tab4 details:last-of-type p:nth-of-type(2)','Equal Opportunity tries to find similar shares of actual cases among women and men (equal opportunity). It can still miss more cases overall. We also checked age groups separately.'],
+['#tab4 details:last-of-type p:nth-of-type(3)','Each repeat reuses the same people. It shows how changing the split affects results. We need independent records to see whether the pattern holds elsewhere.'],
+['#tab4 .note','<b>What about younger women?</b> Only 2 of 18 women with recorded disease in training were outside ages 55–64. None were under 45. An improvement for women overall tells us little about younger women.'],
+['#tab5 .strip','<b>Keep the Baseline for this demonstration.</b> Trying to bring detection rates closer together led to more missed cases overall.'],
+['#tab5 .grid .card:first-child p','The difference narrowed in 9 of 10 repeats. Detection improved for women in four and stayed the same in six. It fell for men in nine. Average misses rose from 25.3 to 28.4 per 242 records.'],
+['#tab5 .grid .card:last-child p','Among women in the test set, there was one case under 45, none at 45–54 and one at 65+. A single case gives a detection rate of either 0% or 100%. With no cases, we cannot measure detection.'],
+['#tab3 .sub','The gap is the highest rate minus the lowest, in percentage points. The ratio divides the lowest rate by the highest. Equal rates give a gap of 0 and a ratio of 1 when both rates are above zero.']
+].map(([q,v])=>[$(q),v,$(q)?.innerHTML])
+function labelsB(){
+ $('#ageScope').textContent=t('We also checked whether these changes widened or narrowed differences in errors across four age groups.', 'Mitigation targeted recorded sex. We monitored age-group selection ratios and equalized odds differences without age-based constraints.')
+ const [p,u,s,v]=intros[page-1]
+ $('#lead').innerHTML='<b>'+t(p,s)+'</b> '+t(u,v)
+ changes.forEach(([el,words,orig])=>{if(el)el.innerHTML=t(words,orig)})
+ const rows=source().rows,rate=r=>(r.tp+r.fp)/r.n
+ const extremes=fn=>[...rows].sort((x,y)=>fn(y)-fn(x))
+ const order=extremes(r=>r.recall),hi=order[0],lo=order.at(-1),sr=extremes(rate)
+ if(!stat){
+ $('#dptext').textContent='The prediction rate (selection rate) counts every record the model flags, including false alarms. Compare it with the share that actually had recorded disease.'
+ all('#parity tbody tr').forEach((tr,i)=>tr.cells[0].textContent=['How often the model predicts disease (demographic parity)','Share of actual cases detected (equal opportunity)','Detection and false alarm rates together (equalized odds)'][i])
+ $('#rule').innerHTML='<b>Why is the first ratio below 0.80?</b> The model flagged '+pct(rate(sr.at(-1)))+' of records in the lowest group and '+pct(rate(sr[0]))+' in the highest. Their ratio is '+(rate(sr.at(-1))/rate(sr[0])).toFixed(3)+'. The four-fifths rule flags a difference worth checking. It cannot tell us why the rates differ or whether to rebalance the data.'
+ $('#odintro').textContent='We compare how often the model misses disease when it is present and how often it raises a false alarm when it is absent. The table reports the larger gap and the smaller ratio for detection and false alarms.'
+ $('#odbody').insertAdjacentHTML('beforeend','<p><b>Why is the ratio zero?</b> At least one group had no false alarms while another had some. Dividing zero by a positive rate gives zero. The model still detected cases in every group.</p>')
+ $('#opportunity').innerHTML='<b>How many cases did the model find?</b><p>'+rows.map(r=>r.group+' · '+r.tp+' of '+r.cases+' ('+pct(r.recall)+')').join(' &nbsp; / &nbsp; ')+'</p>The highest and lowest detection rates differ by <b>'+((hi.recall-lo.recall)*100).toFixed(1)+' percentage points</b>.'
+ $('#modeNote').textContent='The counts show how many records each rate is based on. If there are no relevant records, the rate is unavailable.'
+ }
+ show()
+}
+function show(){
+ drawExperiment()
+ $('#tab4 .scroll + small').textContent=t('Recall is the share of cases detected. The gap is the difference by sex in percentage points (pp).','Recall gap = absolute difference in recall by sex, in percentage points (pp).')
+ Array.from($('#method').options).forEach((o,i)=>o.textContent=nameOf(means[i+1]))
+ const j=+$('#method').value
+ $('#legend').textContent='■ '+nameOf(means[j])
+ if(stat){
+  for(const q of ['#experiments','#extra'])all(q+' tbody tr').forEach((tr,i)=>tr.cells[0].textContent=nameOf(means[i]))
+  return
+ }
+ for(const [q,heads] of [['#experiments',['Training approach','Correct overall','Cases detected · Women','Cases detected · Men','Detection rate gap','Cases missed','False alarms']],['#extra',['Training approach','Prediction ratio by sex','Error gap by sex','Prediction ratio by age','Error gap by age']]]){
+ all(q+' th').forEach((el,i)=>el.textContent=heads[i])
+ all(q+' tbody tr').forEach((tr,i)=>tr.cells[0].textContent=names[i])
+ }
+ $('#wins').textContent=$('#wins').textContent.replace('recall gap','difference in detection rates').replace('Female recall','The detection rate for women').replace('Male recall','The detection rate for men')
+ $('#age').textContent=$('#age').textContent.replace('age-group equalized odds gap','largest difference in error rates across age groups').replaceAll(' pp',' percentage points')
+ $('#delta').textContent=$('#delta').textContent.replace('baseline','the Baseline')
+}
+$("#method").onchange=show
 
 // Keep the selected section and group when the sidebar language changes.
 function send(type,extra){parent.postMessage({isStreamlitMessage:true,type:'streamlit:'+type,...extra},'*')}
@@ -2363,13 +2494,13 @@ send('componentReady',{apiVersion:1})
 - The model estimates recorded disease presence. It cannot predict future disease or provide a diagnosis.
 - Some inputs require clinical tests. A replacement value cannot recover an unknown measurement.
 - SHAP explains predictions. It cannot identify causes of disease.
-- We have yet to check probability accuracy and compare error rates across demographic groups.""",
+- We compared errors by sex and age, but some groups had very few cases. We have yet to check how closely predicted probabilities match observed rates.""",
             """- Historical Cleveland cohort (n = 303) with limited representativeness.
 - Small held-out sample and no external validation.
 - Binary recorded disease status with no prospective time horizon.
 - Clinical input requirements and imputation limit interpretation.
 - Independent masking ignores dependence. Correlation-aware SHAP approximates it. Neither establishes causality.
-- Calibration, subgroup performance and clinical validity remain unevaluated.""",
+- Small subgroup counts limit comparisons by sex and age. Calibration and clinical validity remain unevaluated.""",
         )
     )
     st.markdown(
