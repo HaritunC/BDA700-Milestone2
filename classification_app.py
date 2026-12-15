@@ -1945,7 +1945,9 @@ function heatmap(){
  }
  all('#heat button').forEach((b,i)=>b.onclick=()=>pick(i));pick(focusCell)
  let total=rows.slice(0,4).reduce((s,r)=>s+r.present,0),n=rows[2].present
- $('#concentration').innerHTML='<strong>Women aged 55–64</strong><span class=big>'+n+' of '+total+'</span><p>This age group accounts for <b>'+pct(n/total)+'</b> of all female records with disease in '+['the training set','the test set','the full dataset'][part]+'.</p><p>Looking at women as one group hides how few cases we have at other ages.</p>'
+ const cohortName=['the training set','the test set','the full dataset'][part]
+ const outside=total-n
+ $('#concentration').innerHTML='<strong>Key finding · Limited age representation</strong><span class=big>'+n+' of '+total+'</span><p>Of the women with recorded disease in '+cohortName+', <b>'+pct(n/total)+'</b> were aged <b>55–64</b>.</p><p>With only '+outside+' cases among women outside this age range, '+t('we cannot tell whether better detection overall extends to younger and older women.','we cannot reliably assess changes in recall for younger and older women separately.')+'</p>'
 }
 function refresh(){
  $('#heading').textContent=[t('Who is represented in the data?','Dataset representation'),t('Who did the model miss?','Performance by group'),t('How do the groups compare?','Group fairness metrics'),t('Can we reduce the gap in missed cases?','In-processing and equal opportunity'),t('What can we conclude?','Interpretation and limitations')][page-1]
